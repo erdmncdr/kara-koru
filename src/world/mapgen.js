@@ -385,10 +385,10 @@ export function __init_5() {
       const hx = h => [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255],
         mx3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
       const P = bi == 2 ? {
-        g1: hx(0x4d5244),
-        g2: hx(0x5c6650),
-        g3: hx(0x6e6a5a),
-        fl: hx(0x2c2a2e),
+        g1: hx(0x40524a),
+        g2: hx(0x52685c),
+        g3: hx(0x676e5c),
+        fl: hx(0x26282c),
         dirt: hx(0x4a4038),
         sand: hx(0x66625a),
         rock: hx(0x5c5a66),
@@ -464,6 +464,9 @@ export function __init_5() {
         C[k * 3 + 1] = c[1] * sh;
         C[k * 3 + 2] = c[2] * sh;
       }
+      // çimen (gfx.js grassUpd) altındaki zeminin rengine çekilsin: renk dizisi ve çayırın ortalama rengi haritada kalır
+      M.C = C;
+      M.CG = mx3(P.g1, P.g2, .5);
       return C;
     }
     return {
