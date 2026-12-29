@@ -19,7 +19,7 @@ await pg.waitForTimeout(2500); // model dosyaları insin
 for (const k of turler) {
   const bilgi = await pg.evaluate(k => {
     P.need = 1e12; P.xp = 0; // seviye ekranı kareyi kapatmasın
-    for (const e of E) { e.x = P.x + 400; e.z = P.z + 400; } // öncekiler uzağa
+    for (const e of E) rmE(e.m, e.u); E.length = 0; // öncekiler sahneden kalkar (öldürmek ganimet ve tecrübe bırakır)
     const f = { x: -Math.sin(P.yaw || 0), z: -Math.cos(P.yaw || 0) }, a = [];
     for (let i = 0; i < 3; i++) { spawn(k, { x: P.x + f.x * (6 + i * 1.5) + f.z * (i - 1) * 2.2, z: P.z + f.z * (6 + i * 1.5) - f.x * (i - 1) * 2.2 }); const e = E[E.length - 1]; e.hp = e.mh = e.mhp = 1e12; a.push(e); }
     const e = a[0];
