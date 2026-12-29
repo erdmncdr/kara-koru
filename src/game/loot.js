@@ -10,13 +10,39 @@ import { gCoin, gHeart, gXp, mGem, mGold, mHeal, mSilv } from '../engine/vfx.js'
 
 export const G_CAP = 320;
 const TYPES = ['xp', 'au', 'sv', 'hl'];
-// tür → temel ölçek ve parıltı (renk, boyut, saydamlık)
+// tür → temel ölçek, çizim yüksekliği kayması ve parıltı (renk, boyut, saydamlık).
+// Kristal ve sikke eski boyun %60'ı (xp .75, au 1, sv .85 idi), yere daha yakın (dy) ve parıltısı daha küçük ve soluk:
+// kalabalık dövüşte düşman boyunda görünüp dövüşün önüne duvar çekiyorlardı. Kalp %85. dy yalnız çizimdir; toplama
+// yüksekliği ve çekim (update.js) eski konumla hesaplanır.
 const SPEC = {
-  xp: { s: .75, gc: 0x7fe8d6, gs: 1.15, go: .5 },
-  au: { s: 1, gc: 0xf0b040, gs: 1.3, go: .45 },
-  sv: { s: .85, gc: 0xdfeaff, gs: 1.3, go: .4 },
-  hl: { s: 1, gc: 0xff8a9c, gs: 1.8, go: .5 }
+  xp: { s: .45, dy: -.38, gc: 0x7fe8d6, gs: .7, go: .32 },
+  au: { s: .6, dy: -.38, gc: 0xf0b040, gs: .8, go: .3 },
+  sv: { s: .51, dy: -.38, gc: 0xdfeaff, gs: .8, go: .28 },
+  hl: { s: .85, dy: -.15, gc: 0xff8a9c, gs: 1.5, go: .45 }
 };
+// Yakın düşen aynı türden ganimet tek parçada birleşir: değer toplanır (kazanç aynı), parça biraz büyür.
+// BIRLES_R: birleşme yarıçapı; büyüme objects.js drop() ile aynı eğri (en çok 2,2 kat).
+export const BIRLES_R = 1.3;
+export const birlesOlcek = mg => Math.min(2.2, 1 + Math.log2(mg) * .3);
+// (x, z) yakınında yerde duran aynı türden parça varsa değeri ona ekler; eklediyse true. kendi: aranan parçanın kendisi (atlanır)
+export function gBirles(ty, x, z, v, kendi) {
+  let b = null,
+    bd = BIRLES_R * BIRLES_R;
+  for (const o of $G.G) {
+    if (o === kendi || o.ty != ty || o.air || o.pull || o.c) continue;
+    const q = o.m.position,
+      dd = (q.x - x) ** 2 + (q.z - z) ** 2;
+    if (dd < bd) {
+      bd = dd;
+      b = o;
+    }
+  }
+  if (!b) return false;
+  b.v += v;
+  b.mg = (b.mg || 1) + (kendi && kendi.mg || 1);
+  b.m.scale.setScalar(birlesOlcek(b.mg));
+  return true;
+}
 let IM = null, GLOW = null;
 const dummy = new THREE.Object3D();
 
@@ -77,6 +103,7 @@ export function gSync() {
     const m = o.m,
       s = SPEC[t].s;
     dummy.position.copy(m.position);
+    dummy.position.y += SPEC[t].dy;
     dummy.rotation.copy(m.rotation);
     dummy.scale.set(m.scale.x * s, m.scale.y * s, m.scale.z * s);
     if (t == 'hl' && !o.air) {
@@ -92,7 +119,7 @@ export function gSync() {
     if (gl) {
       const a = gl.geometry.attributes.position.array;
       a[i * 3] = m.position.x;
-      a[i * 3 + 1] = m.position.y;
+      a[i * 3 + 1] = m.position.y + SPEC[t].dy;
       a[i * 3 + 2] = m.position.z;
     }
   }

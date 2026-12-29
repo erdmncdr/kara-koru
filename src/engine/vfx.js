@@ -971,17 +971,43 @@ export function __init_52() {
   tv = new THREE.Vector3();
 }
 
+// Kalabalıkta aynı sayılar üst üste yığılmasın diye:
+// - aynı düşmana DN_BIRLES sn içinde gelen aynı türden (kritik ya da değil) vuruş yeni sayı açmaz, eskisinin değerine
+//   eklenir ve ömrü yenilenir (bir sayı en çok DN_ENUZUN sn yaşar). q düşmanın konum nesnesidir, kimlik olarak kullanılır.
+// - her sayı rastgele yana ve yukarı kaymış doğar, ekranda yana doğru da hafifçe süzülür (sx, piksel/sn).
+// - sayı doğduğundan beri en çok DN_YUKSEL sn yükselir (saniyede 3 birim; birleşmeyen sayıda eskisiyle aynı).
+// - sıradan vuruş küçük yazılır (DN_KUCUK piksel; kritik stil dosyasındaki 30 pikselde kalır).
+const DN_BIRLES = .3, DN_ENUZUN = 1.6, DN_KUCUK = 16, DN_YUKSEL = .7;
 export function dmgNum(q, d, r, ct) {
-  if (DN.length > 28 || SET.dn == 0 && d > 0) return null;
+  if (SET.dn == 0 && d > 0) return null;
+  if (d > 0) for (const n of DN) {
+    if (n.q === q && n.d > 0 && n.ct == !!ct && n.l > .7 - DN_BIRLES && n.ya < DN_ENUZUN) {
+      n.d += d;
+      n.ya += .7 - n.l;
+      n.l = .7;
+      n.el.textContent = String(Math.max(1, Math.round(n.d)));
+      return n.el;
+    }
+  }
+  if (DN.length > 28) return null;
   const el = document.createElement('div');
   el.className = ct ? 'dnum c' : 'dnum'; // 'dn' tamamlandı işaretiyle çakışıyordu
   el.textContent = String(Math.max(1, Math.round(d)));
+  if (d > 0 && !ct) {
+    el.style.fontSize = DN_KUCUK + 'px';
+    el.style.webkitTextStroke = '3px #000';
+  }
   document.body.appendChild(el);
   DN.push({
     el,
-    x: q.x + rn(-.6, .6),
-    y: q.y + r * 2,
+    q,
+    d,
+    ct: !!ct,
+    ya: 0,
+    x: q.x + rn(-.8, .8),
+    y: q.y + r * 2 + rn(0, .7),
     z: q.z,
+    sx: rn(-28, 28),
     l: .7
   });
   return el;
@@ -990,9 +1016,9 @@ export function dmgNum(q, d, r, ct) {
 export function dnUpd(dt) {
   for (const n of DN) {
     n.l -= dt;
-    n.y += dt * 3;
+    if (n.ya + .7 - n.l < DN_YUKSEL) n.y += dt * 3; // birleşerek uzun yaşayan sayı göğe çıkmasın
     tv.set(n.x, n.y, n.z).project(cam);
-    n.el.style.left = (tv.x * .5 + .5) * innerWidth + 'px';
+    n.el.style.left = (tv.x * .5 + .5) * innerWidth + n.sx * (n.ya + .7 - n.l) + 'px';
     n.el.style.top = (-tv.y * .5 + .5) * innerHeight + 'px';
     n.el.style.opacity = Math.min(1, n.l * 2.5);
     n.el.style.display = tv.z > 1 ? 'none' : 'block';

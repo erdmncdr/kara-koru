@@ -7,7 +7,7 @@ import { $G } from '../core/store.js';
 import { THREE } from '../engine/three.js';
 import { clr, freeG, kill, ownG } from '../core/helpers.js';
 import { pruneE, tintGeo } from './creatures.js';
-import { fakeM, gSync } from './loot.js';
+import { birlesOlcek, fakeM, gBirles, gSync } from './loot.js';
 import { fireHook } from './items.js';
 import { arenaBuild, arenaClear, arenaTrim, isArena, mapOf } from './run.js';
 import { gyInit } from './graveyard.js';
@@ -577,10 +577,12 @@ export function drop(x, z, ty, v, fy) {
     if (b) {
       b.v += v;
       b.mg = (b.mg || 1) + 1;
-      b.m.scale.setScalar(Math.min(2.2, 1 + Math.log2(b.mg) * .3));
+      b.m.scale.setScalar(birlesOlcek(b.mg));
       return;
     }
   }
+  // düşmandan sıçramayan ganimet (sandık, çömlek) düştüğü yerde, yakındaki aynı türle hemen birleşir; sıçrayan yere inince (update.js)
+  if ((ty == 'xp' || ty == 'au') && !$G.DSRC && gBirles(ty, x, z, v)) return;
   const by = groundAt(x, z, fy == null ? 1e9 : fy + .1),
     o = fakeM(x, by + .9, z);
   const g = {
