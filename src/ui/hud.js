@@ -269,7 +269,15 @@ export function hud() {
     $('klv').textContent = $G.kills;
     $('klr').textContent = klTarget();
     $('xpt').textContent = Math.floor($G.P.xp) + ' / ' + $G.P.need;
-    $('goal').textContent = goal();
+    // hedef metni değişince (sayılar hariç) 7 sn "yeni" sınıfı: telefonda dikeyde tek satırlık hedef o sürede tam metni gösterir
+    const gt = goal(), ge = $('goal'), gk = gt.replace(/\d+/g, '');
+    ge.textContent = gt;
+    if (gk != $G.gk) {
+      $G.gk = gk;
+      ge.classList.add('yeni');
+      clearTimeout($G.gkT);
+      $G.gkT = setTimeout(() => ge.classList.remove('yeni'), 7000);
+    }
     $('bf').innerHTML = (CR[$G.CI].k == 'boru' ? `<span class=g>Kan kokusu +%${Math.round((gdm() - 1) * 100)} hasar</span>` : '') + ($G.P.fount > 0 ? `<span>Ab-ı hayat ${Math.ceil($G.P.fount)} sn</span>` : '') + ($G.P.bossCur ? `<span>Kara sunak: ${$G.P.bossCur + 1} boss</span>` : '') + (CR[$G.CI].k == 'bahadir' ? `<span class=g>Ganimet +%${Math.round((gdm() - 1) * 100)} hasar</span>` : '') + (CR[$G.CI].k == 'golge' && $G.P.hop ? `<span>Sıçrama ${$G.P.hop}, +%${$G.P.hop * 8} hız</span>` : '') + ($G.P.greed ? `<span>Açgözlülük +%${Math.round($G.P.greed * 100)} zorluk</span>` : '') + ($G.P.rage > 0 ? `<span>Öfke ${Math.ceil($G.P.rage)} sn</span>` : '') + ($G.P.shieldT > 0 ? `<span>Kalkan ${Math.ceil($G.P.shieldT)} sn</span>` : '') + (C.block ? `<span>${$G.P.blockT <= 0 ? 'Tunç kalkan hazır' : 'Tunç kalkan doluyor'}</span>` : '');
   }
   const bo = $G.E.find(e => e.t == 3) || $G.E.find(e => e.mini);
