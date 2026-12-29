@@ -1305,3 +1305,45 @@ body:not(.on) #joy,body:has(#ov:not(.h)) #joy,body:has(#ov:not(.h)) #bp{display:
 .mrow .ic.q{position:relative}
 .mrow .ic.q .ika{width:100%;height:100%;object-fit:contain}
 .mrow .ic.q.ok::after{content:"✓";position:absolute;right:-5px;bottom:-5px;display:grid;place-items:center;width:17px;height:17px;border:2px solid #000;border-radius:50%;background:#7fd99a;color:#06210f;font:900 11px/1 var(--txt)}
+
+/* telefon dikey, oyun içi (30 Aralık 2026): üst panel ekranın beşte birini geçmez.
+   1. satır süre, altın, ölüm; sağda sandık fiyatı ile seviye üst üste ve duraklat. 2. satır aşama sayacı, yanında can ve atılma çubuğu.
+   3. satır silahlar ve tomlar tek sırada, boş yuva küçük kare. 4. satır hedef tek satır; hedef değişince 7 sn tam metin. */
+@media (max-width:520px) and (orientation:portrait){
+ #lt{top:calc(14px + var(--top));left:12px;width:calc(100% - 118px)}
+ #st{margin-bottom:10px;gap:10px;font-size:15px!important}
+ #ct{top:calc(40px + var(--top));left:12px;right:auto;width:auto;transform:none;text-align:left}
+ #tmr{justify-content:flex-start}
+ #tm{font-size:26px!important}
+ #lt .hpb,#lt .dsb{margin-left:90px}
+ #lt .hpb .trk{height:20px}#lt #hpt,#lt .hpb b{height:20px}
+ #lt .dsb{margin-top:3px}
+ #bl{display:flex;align-items:center;gap:8px;margin-top:9px;padding-bottom:13px;--yv:min(28px,calc((100vw - 166px) / 8))}
+ #bl .hr{align-items:center;gap:4px}#bl .hr.tr{margin-top:0}
+ #bl .sl,#bl .hr.tr .sl{width:var(--yv);height:var(--yv)}#bl .sl svg,#bl .hr.tr .sl svg{width:68%;height:68%}
+ #bl .sl.e,#bl .hr.tr .sl.e{width:10px;height:10px;border-radius:2px!important}
+ #bl .sl b{bottom:-13px}#bl .sl b::before{display:none}
+ #goal{max-width:none;margin:5px 0 0;padding:3px 8px 3px 25px;font-size:12px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ #goal::before{left:8px;top:6px;width:7px;height:7px}
+ #goal.yeni{white-space:normal}
+ body.bbon #goal{display:none!important}
+ #bb{position:absolute;left:0;top:82px;width:calc(100vw - 130px - var(--l) - var(--r));margin:0}
+ #bn{font-size:18px!important;-webkit-text-stroke:4px var(--ink)}
+ #rt{top:calc(58px + var(--top))!important;right:12px}
+ #rth{position:absolute;right:52px;top:-48px;height:44px;flex-direction:column;align-items:flex-end;justify-content:center;gap:3px;margin:0}
+ #aun{font-size:14px!important}#aun svg{width:15px;height:15px}
+ #lvb{font-size:20px!important}
+ #mm{width:84px;height:84px}
+ #itr{max-width:min(46vw,calc(100vw - 196px))}
+ /* Kullan, Atıl'ın tam üstünde ve Kay'ın solunda: dört düğme ikiye iki, birbirine değmez */
+ #be{right:calc(104px + var(--r));bottom:calc(98px + var(--bot))}
+ /* seviye ekranı: alt düğme sıranın çizgisine yapışmasın */
+ #ov .lu .chb{margin-top:8px}
+}
+/* telefon yatay, seviye ekranı: yenile ve geç düğmeleri ile "şu an" yuvaları tek satırda; kazanılan yükseklik başlığın üstüne ve
+   kartlarla düğmelerin arasına boşluk olur */
+@media (max-height:520px) and (min-width:600px){
+ #ov .lu .ctl{display:inline-flex;flex-wrap:nowrap;vertical-align:middle;margin:16px 8px 0}
+ #ov .lu .ctl .hint,#ov .lu .chb>span{display:none}
+ #ov .lu .chb{display:inline-flex!important;vertical-align:middle;width:auto;margin:14px 8px 0;padding:0!important;border-top:0;gap:10px}
+}
