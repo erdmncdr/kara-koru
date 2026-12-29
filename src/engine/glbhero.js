@@ -19,6 +19,7 @@ import * as T from 'three';
 import { $G } from '../core/store.js';
 import { CR, SKINF } from '../game/heroes.js';
 import { HALO, RIMU } from './renderer.js';
+import { SET } from '../core/settings.js';
 
 const U = n => new URL(`../assets/model/${n}.glb`, import.meta.url).href;
 // ortak klip dosyaları (bütün kahramanlar)
@@ -237,6 +238,38 @@ function malzeme(o, sk) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{float rimF=1.0-clamp(dot(normal,normalize(vViewPosition)),0.0,1.0);totalEmissiveRadiance+=rimCol*(rimF*rimF*rimF);}');
   };
   mt.customProgramCacheKey = () => 'glbrim';
+}
+
+// Siluet: kahraman iri düşmanın, ağacın ya da tepenin arkasında kalınca yeri belli olsun diye gövdenin ikinci, düz renkli
+// çizimi. Yalnız önünde başka bir şey olan piksellerde çizilir (derinlik sınaması ters: GreaterDepth). Gövdenin kendi ön
+// yüzü arka yüzünü boyamasın diye derinlik kameraya doğru SIL.pay birim öne alınır: kahramanın en az bu kadar önünde duran
+// şey siluet açar. Tek ek çizim (gövde ağı; eldekiler girmez), gölge düşürmez. Düşük kalitede (q:0) kapalı.
+export const SIL = { renk: 0xa8f4ff, opak: .42, pay: 1.5 };
+const SIL_DURUM = { play: 1, choice: 1, item: 1, pause: 1, ready: 1, trans: 1 }; // menü ve otağ sahnelerinde çizilmez
+let silMat = null;
+function siluet(root) {
+  if (!silMat) {
+    silMat = new T.MeshBasicMaterial({ color: SIL.renk, transparent: true, opacity: SIL.opak, depthFunc: T.GreaterDepth, depthWrite: false, fog: false });
+    silMat.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>',
+        `#include <project_vertex>
+{vec4 silP=projectionMatrix*(mvPosition+vec4(0.,0.,${SIL.pay.toFixed(2)},0.));gl_Position.z=silP.z/silP.w*gl_Position.w;}`);
+    };
+    silMat.customProgramCacheKey = () => 'glbsil';
+  }
+  const a = [], govde = [];
+  root.traverse(o => { if (o.isSkinnedMesh) govde.push(o); });
+  for (const o of govde) {
+    const m = new T.SkinnedMesh(o.geometry, silMat);
+    m.bind(o.skeleton, o.bindMatrix);
+    m.position.copy(o.position); m.quaternion.copy(o.quaternion); m.scale.copy(o.scale);
+    m.frustumCulled = false;
+    m.renderOrder = 6;
+    m.userData.sil = 1;
+    o.parent.add(m);
+    a.push(m);
+  }
+  return a;
 }
 
 // silah modelini kendi kabına koyar: pv (modelin yerel koordinatında tutma noktası) kabın merkezine gelir,
@@ -709,6 +742,7 @@ export function glbHero(H, key) {
     { const el = bone('RightHand'); if (el && el.userData.alev) /** @type {any} */ (G).alev = el.userData.alev; }
     // denetim araçları için (tools/meshy-el.mjs): duruşu dondurup tek klip anı göstermek. Yayın derlemesinde pencereye açılmaz
     if (__KOPRU__) /** @type {any} */ (window).__glb = G, /** @type {any} */ (window).__T = T; // __T: denetim araçları three sınıflarına erişsin (tools/giris-olc.mjs)
+    /** @type {any} */ (G).sil = siluet(root);
     /** @type {any} */ (G).tick = glbTick;
     /** @type {any} */ (G).asaTut = () => asaTut(G, 0, true); // denetim aracı dondurulmuş duruşta da uygulayabilsin
     /** @type {any} */ (G).tut = () => asaTut(G, 0, true);
@@ -758,6 +792,8 @@ export function glbTick(dt) {
   if (!G) return;
   if ($G.H !== G.H) return void (G = null);
   if (/** @type {any} */ (G).alev) alevTick(/** @type {any} */ (G).alev, dt);
+  // siluet yalnız oyunda ve orta/yüksek kalitede; gölge düşürmez (flow.js bütün gövdeye castShadow açar)
+  { const gor = SET.q > 0 && SIL_DURUM[$G.S] == 1; for (const m of /** @type {any} */ (G).sil) m.visible = gor, m.castShadow = false; }
   if (G.dondur) return;
   const P = $G.P || {},
     pl = $G.S == 'play',

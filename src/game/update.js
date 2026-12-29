@@ -14,7 +14,7 @@ import { VFX, dmgNum, eShot, ebFx, puff, ringFx, unflash } from '../engine/vfx.j
 import { ASP } from './creatures.js';
 import { stActs, stMove, stTick } from './status.js';
 import { fireHook, hpCap, potMul, shrineRate, spdMul } from './items.js';
-import { gSync } from './loot.js';
+import { gBirles, gSync } from './loot.js';
 import { bossSlam, hurtP, pickType, spawn } from './enemies.js';
 import { MBT, arenaTick, otTick, SWT, stLen } from './run.js';
 import { CR } from './heroes.js';
@@ -1160,6 +1160,11 @@ export function upd(dt) {
           o.air = 0;
           o.by = gy - .9;
           o.m.rotation.x = 0;
+          // yere inen kristal ya da altın yakındaki aynı türle birleşir: yığın duvar olmaz, değer aynı kalır (loot.js)
+          if ((o.ty == 'xp' || o.ty == 'au') && gBirles(o.ty, q.x, q.z, o.v, o)) {
+            o.c = 1;
+            continue;
+          }
         }
       }
       if (o.air) continue;
