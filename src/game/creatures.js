@@ -49,7 +49,7 @@ export function tintGeo(g, hex, amt) {
 }
 
 export function mkE(t, fin, kd) {
-  const key = 'e' + t + (fin ? 'f' : '') + ($G.BI == 1 ? 'd' : '') + (kd && (kd.tint || ACC.kind[kd.k] || t == 1 && glbDusmanTur(kd.k)) ? ':' + kd.k : ''),
+  const key = 'e' + t + (fin ? 'f' : '') + ($G.BI == 1 ? 'd' : '') + (kd && (kd.tint || ACC.kind[kd.k] || glbDusmanTur(kd.k)) ? ':' + kd.k : ''),
     p = POOL[key];
   if (p && p.length) {
     const u = p.pop();

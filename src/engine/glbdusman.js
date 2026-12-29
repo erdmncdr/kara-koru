@@ -13,8 +13,13 @@ import { RIMU } from './renderer.js';
 const U = n => new URL(`../assets/model/${n}.glb`, import.meta.url).href;
 // taban sınıf (data/enemies.js t) → model
 const URLS = { 0: U('d_gulyabani'), 1: U('d_yarasa'), 2: U('d_tasdev'), 4: U('d_okcu'), 5: U('d_karakoncolos'), hayalet: U('d_hayalet'), kafa: U('d_kafa'), ari: U('d_ari'), ruhalevi: U('d_ruhalevi'), hayaletbeyi: U('d_hayaletbeyi') };
-// uçan türlerin kendi modeli var (hepsi yarasa iskeletinde: tools/dusman-ucan.mjs). Değer: [model, tür rengi dokuya boyanır mı]
-const TUR = { ari: ['ari', 0], ruhalevi: ['ruhalevi', 0], kafa: ['kafa', 0], hayalet: ['hayalet', 0], morhayalet: ['hayalet', 0], kizilhayalet: ['hayalet', 0], karahayalet: ['hayalet', 1], hayaletbeyi: ['hayaletbeyi', 0] };
+// Meshy 7.5 ile üretilen yürüyen gövdeler (30 Aralık 2026): türün kendi modeli, taban sınıfının on dört kemiğine aktarılmış
+for (const k of ['iskelet', 'mumya', 'akrep', 'kaktus', 'zombi', 'bocek']) URLS[k] = U('d_' + k);
+// kendi modeli olan türler. Uçanlar yarasa iskeletinde (tools/dusman-ucan.mjs), yürüyenler taban sınıfının iskeletinde
+// (tools/dusman-aktar.mjs). Değer: [model, tür rengi dokuya boyanır mı]
+const TUR = { ari: ['ari', 0], ruhalevi: ['ruhalevi', 0], kafa: ['kafa', 0], hayalet: ['hayalet', 0], morhayalet: ['hayalet', 0], kizilhayalet: ['hayalet', 0], karahayalet: ['hayalet', 1], hayaletbeyi: ['hayaletbeyi', 0],
+  iskelet: ['iskelet', 0], tozluiskelet: ['iskelet', 1], zirhliiskelet: ['iskelet', 1], zirhlitozlu: ['iskelet', 1],
+  mumya: ['mumya', 0], akrep: ['akrep', 0], buyukakrep: ['akrep', 1], kaktus: ['kaktus', 0], zombi: ['zombi', 0], hortlak: ['zombi', 1], bocek: ['bocek', 0] };
 // kendi modeli olan tür: havuz anahtarı türe göre ayrılır (game/creatures.js mkE)
 export const glbDusmanTur = k => !!TUR[k] && meshyOn();
 const LD = new GLTFLoader(), ham = {}, bekle = {}, veri = {};
@@ -64,7 +69,7 @@ function malzeme(map, tint) {
 // bacak ölçüleri yeni iskeletten yeniden hesaplanır. tint: [renk, oran] (data/enemies.js; eski gövdede köşe rengine işleniyordu)
 export function glbDusman(t, key, info0, tint, k) {
   if (veri[key]) return veri[key];
-  const tur = t == 1 && TUR[k], ag = ham[tur ? tur[0] : t];
+  const tur = TUR[k], ag = ham[tur ? tur[0] : t];
   if (tur && !tur[1]) tint = null;
   if (!ag) return null;
   const g0 = ag.geometry, g = new T.BufferGeometry(), n = g0.attributes.position.count;
