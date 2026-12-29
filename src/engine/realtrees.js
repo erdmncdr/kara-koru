@@ -346,19 +346,22 @@ export function grassMap(kind) {
   const S = 256, [c, x] = canvas(S, S);
   x.clearRect(0, 0, S, S);
   seed = kind == 'dry' ? 41 : 43;
-  const pal = kind == 'dry' ? [[150, 128, 70], [172, 150, 92], [120, 104, 58]] : kind == 'gray' ? [[110, 118, 96], [130, 138, 118], [86, 94, 78]] : [[52, 108, 42], [78, 140, 58], [40, 84, 36]];
-  x.lineCap = 'round';
-  for (let k = 0; k < 110; k++) {
-    const bx = rn(10, S - 10), top = rn(10, 120), col = pal[k % 3], sh = rn(.8, 1.2), w = rn(2.2, 4.2), bend = rn(-40, 40);
+  // renkler zemine yakın tutuldu (neon yeşil yok); tutam kubbe biçiminde: ortası uzun, kenarları kısa, sivri uçlu
+  // yapraklar. Kartın üst kenarına hiçbir yaprak dayanmaz, böylece düz kesik tepe görünmez.
+  const pal = kind == 'dry' ? [[150, 124, 70], [170, 144, 88], [124, 100, 58]] : kind == 'gray' ? [[98, 112, 100], [118, 130, 114], [80, 92, 84]] : [[70, 114, 46], [92, 134, 54], [56, 94, 40]];
+  for (let k = 0; k < 140; k++) {
+    const u = rn(-1, 1), bx = S / 2 + u * (S / 2 - 40) * rn(.2, 1), sh = rn(.85, 1.15), w = rn(5, 9), col = pal[k % 3],
+      top = 12 + 120 * Math.pow(Math.abs(u), 1.7) + rn(0, 55), bend = u * rn(8, 30) + rn(-12, 12),
+      tx = Math.max(6, Math.min(S - 6, bx + bend)), mx = bx + bend * .3, my = (S + top) / 2;
     const gr = x.createLinearGradient(0, S, 0, top);
-    gr.addColorStop(0, `rgb(${col[0] * sh * .55 | 0},${col[1] * sh * .55 | 0},${col[2] * sh * .55 | 0})`);
-    gr.addColorStop(1, `rgb(${Math.min(255, col[0] * sh * 1.2) | 0},${Math.min(255, col[1] * sh * 1.2) | 0},${col[2] * sh | 0})`);
-    x.strokeStyle = gr;
-    x.lineWidth = w;
+    gr.addColorStop(0, `rgb(${col[0] * sh * .74 | 0},${col[1] * sh * .74 | 0},${col[2] * sh * .74 | 0})`);
+    gr.addColorStop(1, `rgb(${Math.min(255, col[0] * sh * 1.12) | 0},${Math.min(255, col[1] * sh * 1.12) | 0},${col[2] * sh | 0})`);
+    x.fillStyle = gr;
     x.beginPath();
-    x.moveTo(bx, S);
-    x.quadraticCurveTo(bx + bend * .3, (S + top) / 2, bx + bend, top);
-    x.stroke();
+    x.moveTo(bx - w, S);
+    x.quadraticCurveTo(mx - w * .7, my, tx, top);
+    x.quadraticCurveTo(mx + w * .7, my, bx + w, S);
+    x.fill();
   }
   const t = tex(c, 1);
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
@@ -379,7 +382,7 @@ export function grassGeo(sd, kind) {
   const key = 'rg_' + kind + sd + (LOW() ? 'q' : '');
   if (RC[key]) return RC[key];
   seed = sd * 13 + 1;
-  const w = rn(1, 1.3), h = rn(.75, 1.05), gs = [];
+  const w = rn(1.25, 1.6), h = rn(.95, 1.3), gs = []; // tutam kartın ortasında toplandığı için kart biraz büyük
   for (let k = 0; k < (LOW() ? 2 : 3); k++) {
     const g = new THREE.PlaneGeometry(w, h);
     g.translate(0, h / 2, 0);

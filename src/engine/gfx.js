@@ -24,12 +24,14 @@ export function __init_32() {
 
 // zemin: dünya koordinatlı lekeler, kuru yamalar, ince doku, dik yamaçta koyulaşma
 export function terrHook(m, bi) {
+  // Zemin dokusu burada yok: renderer.js'teki döşenen ayrıntı dokusu (DET: çizgili örgü + 900 küçük açık/koyu dikdörtgen)
+  // 3,7 m'de bir yinelenip "pirinç tanesi" benekleri ve ızgara deseni üretiyordu. Doku ve kabartması kapatıldı (4 doku
+  // örneği eksildi); ortalama koyulaştırması (0,72) aşağıdaki ilk çarpanda duruyor.
+  m.map = null;
+  m.bumpMap = null;
   m.onBeforeCompile = sh => {
     sh.uniforms.uDry = {
-      value: bi == 1 ? .45 : bi == 2 ? .3 : .55
-    };
-    sh.uniforms.uFlower = {
-      value: bi == 0 ? 1 : 0
+      value: bi == 1 ? .45 : bi == 2 ? .3 : .5
     };
     sh.uniforms.uStrata = {
       value: bi == 1 ? 1 : 0
@@ -42,26 +44,34 @@ export function terrHook(m, bi) {
       value: bi == 2 ? 1 : 0
     };
     sh.uniforms.uMoss = {
-      value: bi == 2 ? new THREE.Vector3(.12, .18, .1) : new THREE.Vector3(.14, .3, .09)
+      value: bi == 2 ? new THREE.Vector3(.11, .2, .16) : new THREE.Vector3(.15, .23, .09)
     };
     sh.vertexShader = 'varying vec3 vWP;varying vec3 vWN;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP=(modelMatrix*vec4(transformed,1.)).xyz;vWN=normalize(mat3(modelMatrix)*objectNormal);');
-    sh.fragmentShader = 'varying vec3 vWP;varying vec3 vWN;uniform float uDry;uniform float uFlower;uniform float uStrata;uniform float uT;uniform float uFloor;uniform float uGrave;uniform vec3 uMoss;float kkLeaf=0.;\n' + GLSLN + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n{float n1=vnz(vWP.xz*.09),n2=vnz(vWP.xz*.024+17.),n3=vnz(vWP.xz*.5+3.),n4=vnz(vWP.xz*1.9+9.);float sl=1.-clamp(vWN.y,0.,1.);vec3 c=diffuseColor.rgb;' + 'c*=.78+.4*n2;float dry=smoothstep(.55,.9,n1+(n3-.5)*.18)*uDry;c=mix(c,c*vec3(1.12,1.02,.7),dry);c=mix(c,c*vec3(.82,.95,.8),smoothstep(.55,.2,n1)*uDry*.6);' + 'float st=vnz(vWP.xz*vec2(7.,1.6)+vec2(0.,n4*3.)),cl=vnz(vWP.xz*3.1+5.);float gr=1.-dry;c*=1.+gr*(.14*(st-.5)+.18*(cl-.5));' + 'vec2 pc=floor(vWP.xz*3.),pf=fract(vWP.xz*3.);float pb=(1.-smoothstep(.06,.1,length(pf-vec2(.3+.4*h21(pc+2.1),.3+.4*h21(pc+4.3)))))*step(.9,h21(pc+1.7))*dry;c=mix(c,c*vec3(1.22,1.16,1.06),pb*.6);' + 'vec2 fc=floor(vWP.xz),ff=fract(vWP.xz);float fl=(1.-smoothstep(.04,.07,length(ff-vec2(.25+.5*h21(fc+.7),.25+.5*h21(fc+3.9)))))*step(.9,h21(fc+.3))*smoothstep(.4,.6,n2)*gr*uFlower;c=mix(c,mix(vec3(.85,.75,.3),vec3(.8,.76,.8),step(.5,h21(fc+9.))),fl*.8);' + 'c=mix(c,c*vec3(.7,.52,.48),uStrata*smoothstep(.14,.4,sl)*smoothstep(.3,.7,fract(vWP.y*.55+n4*.25)));c=mix(c,c*vec3(1.22,1.18,1.1),uStrata*smoothstep(.7,.9,n2)*(1.-smoothstep(.05,.2,sl)));' + 'float flat_=1.-smoothstep(.04,.18,sl);c*=1.+uStrata*flat_*.06*sin((vWP.x*.7+vWP.z*.35)*2.6+n3*5.);' + 'float low=uStrata*smoothstep(4.6,2.8,vWP.y)*flat_;if(low>.01){vec2 cp=vWP.xz*1.4;vec2 ci=floor(cp),cf=fract(cp);float f1=8.,f2=8.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(float(i),float(j));vec2 q=o+vec2(h21(ci+o),h21(ci+o+7.))-cf;float d=dot(q,q);if(d<f1){f2=f1;f1=d;}else if(d<f2)f2=d;}float crack=1.-smoothstep(.0,.07,sqrt(f2)-sqrt(f1));c=mix(c,c*vec3(.55,.45,.4),low*crack*.8);c*=1.-low*.08;}' + 'if(uStrata>.01){float sg=vnz(vWP.xz*14.)*.5+vnz(vWP.xz*31.+3.)*.5;c*=.93+.14*sg;' + // kum tanesi
-        'float rip=smoothstep(.35,.65,abs(sin((vWP.x*.9+vWP.z*.45)*4.2+2.5*vnz(vWP.xz*.25+9.)+.6*(n3-.5))));c*=1.+flat_*(1.-dry)*.09*(rip-.5)*2.;' + // rüzgâr dalgacıkları (kumda)
-        'vec2 gc=floor(vWP.xz*1.6+2.),gf=fract(vWP.xz*1.6+2.);float pav=0.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(float(i),float(j));vec2 q=o+vec2(.2+.6*h21(gc+o+1.),.2+.6*h21(gc+o+4.))-gf;float e=length(q*vec2(1.,1.4+.6*h21(gc+o+6.)));float rs=.1+.14*h21(gc+o+9.);pav=max(pav,(1.-smoothstep(rs,rs+.05,e))*step(.78,h21(gc+o+2.)));}' + // çakıl döşemesi (seyrek, değişken boy)
-        'float pavA=flat_*smoothstep(.5,.8,n2)*pav;c=mix(c,mix(vec3(.4,.22,.14),vec3(.6,.36,.22),h21(gc+3.))*(.8+.35*n3),pavA*.8);kkLeaf+=pavA*.7;}' +
-        'if(uGrave>.01){float wet=smoothstep(.45,.7,vnz(vWP.xz*.08+41.)+.3*(vnz(vWP.xz*.9+13.)-.5))*flat_;c*=1.-.35*wet;' + // ıslak koyu toprak yamaları
-        'vec2 bc=floor(vWP.xz*1.9+7.),bf=fract(vWP.xz*1.9+7.);float bone=0.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(float(i),float(j));vec2 q=o+vec2(.25+.5*h21(bc+o+2.),.25+.5*h21(bc+o+5.))-bf;float a=h21(bc+o+8.)*6.283;vec2 r=vec2(cos(a)*q.x+sin(a)*q.y,-sin(a)*q.x+cos(a)*q.y);float e=max(abs(r.x)*1.2,abs(r.y)*5.);bone=max(bone,(1.-smoothstep(.2,.26,e))*step(.95,h21(bc+o+3.)));}' + // kemik parçaları (seyrek)
-        'c=mix(c,vec3(.78,.74,.62)*(.8+.3*n4),bone*.85);kkLeaf+=bone*.5;' +
-        'vec2 rc=floor(vWP.xz*2.6+3.),rf=fract(vWP.xz*2.6+3.);float rot=0.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(float(i),float(j));vec2 q=o+vec2(h21(rc+o+1.),h21(rc+o+9.))-rf;float a=h21(rc+o+4.)*6.283;vec2 r=vec2(cos(a)*q.x+sin(a)*q.y,-sin(a)*q.x+cos(a)*q.y);float e=length(r*vec2(1.,1.6+1.2*h21(rc+o+2.)));float rr_=.16+.12*h21(rc+o+7.);rot=max(rot,(1.-smoothstep(rr_,rr_+.07,e))*step(.82,h21(rc+o+6.)));}' + // çürük yapraklar (seyrek, kümeli)
-        'float rotA=rot*smoothstep(.4,.7,vnz(vWP.xz*.5+17.));c=mix(c,vec3(.22,.15,.08)*(.75+.5*h21(rc)),rotA*.75*(1.-wet*.4));kkLeaf+=rotA*.4;' +
-        'float gms=smoothstep(.5,.72,vnz(vWP.xz*.4+23.)+.2*(vnz(vWP.xz*3.+5.)-.5))*flat_;c=mix(c,uMoss*(.8+.3*n4),gms*.6);}' + // gri yosun
-        'if(uFloor>.01){vec3 c0=vColor.rgb;float lit=uFloor*smoothstep(1.04,1.2,c0.r/(c0.g+1e-4))*flat_;' + // orman içi: köşe rengi kahverengiye kaymış yerler
-        'vec2 lp=vWP.xz*4.6,li=floor(lp),lf=fract(lp);float leaf=0.;vec3 lcol=vec3(0.);for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(float(i),float(j));vec2 cc=o+vec2(h21(li+o+3.),h21(li+o+5.));vec2 d=lf-cc;float a=h21(li+o+8.)*6.283;vec2 r=vec2(cos(a)*d.x+sin(a)*d.y,-sin(a)*d.x+cos(a)*d.y);float e=length(r*vec2(1.,2.3));float k=(1.-smoothstep(.22,.34,e))*step(.42,h21(li+o+13.));if(k>leaf){leaf=k;float hh=h21(li+o+11.);lcol=mix(vec3(.38,.24,.12),vec3(.6,.42,.2),hh);lcol=mix(lcol,vec3(.5,.46,.24),step(.72,hh));lcol*=.9+.2*h21(li+o+17.);}}' +
-        'c=mix(c,lcol*(.9+.2*n3),lit*leaf*.6);kkLeaf=lit*leaf*.6;' +
-        'float ms=smoothstep(.52,.74,vnz(vWP.xz*.33+31.)+.25*(vnz(vWP.xz*2.6+7.)-.5));float mossA=uFloor*ms*(.22+.45*lit)*flat_;c=mix(c,uMoss*(.8+.35*n4+.2*vnz(vWP.xz*9.)),mossA);' + // yosun yamaları
-        'float twg=smoothstep(.985,1.,abs(sin(vWP.x*3.1+vnz(vWP.xz*.7)*9.))*abs(sin(vWP.z*.9+vnz(vWP.xz*.5+4.)*7.)));c=mix(c,vec3(.32,.22,.1),lit*twg*.35);' + // ince dallar
-        'vec2 sc_=floor(vWP.xz*2.1+5.),sf_=fract(vWP.xz*2.1+5.);float stn=(1.-smoothstep(.07,.12,length(sf_-vec2(.3+.4*h21(sc_+1.3),.3+.4*h21(sc_+6.1)))))*step(.86,h21(sc_+2.7));c=mix(c,vec3(.5,.48,.46)*(.8+.4*h21(sc_)),uFloor*stn*.5);kkLeaf+=uFloor*stn*.4;}' + // küçük taşlar
-        'c*=.94+.07*n3+.03*n4;c=mix(c,c*vec3(.62,.6,.62),smoothstep(.2,.55,sl));' + 'float cs=vnz(vWP.xz*.012+vec2(uT*.006,uT*.0025))*.6+vnz(vWP.xz*.03+vec2(uT*.004,0.))*.4;c*=1.-.28*smoothstep(.5,.72,cs);' + 'diffuseColor.rgb=c;}').replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{float b1=vnz(vWP.xz*.9+2.),b2=vnz(vWP.xz*.9+vec2(.08,0.)+2.),b3=vnz(vWP.xz*.9+vec2(0.,.08)+2.);vec3 off=(viewMatrix*vec4((b1-b2)*2.6,0.,(b1-b3)*2.6,0.)).xyz;normal=normalize(normal+off*(1.-smoothstep(.2,.55,1.-clamp(vWN.y,0.,1.))));normal=normalize(normal+vec3(-dFdx(kkLeaf),-dFdy(kkLeaf),0.)*1.2);}');
+    // rp: döndürülmüş düzlem; değer gürültüsünün kare ızgarası dünya eksenlerine hizalı görünmesin
+    const col = '{vec2 xz=vWP.xz,rp=vec2(.8*xz.x-.6*xz.y,.6*xz.x+.8*xz.y);float n1=vnz(xz*.09),n2=vnz(rp*.024+17.),n3=vnz(rp*.5+3.),n4=vnz(xz*1.9+9.);float sl=1.-clamp(vWN.y,0.,1.);vec3 c=diffuseColor.rgb;' +
+      'c*=.55+.2*n2-.05*uStrata;float dry=smoothstep(.48,.95,n1+(n3-.5)*.12)*uDry;c=mix(c,c*vec3(1.07,1.01,.8),dry);c=mix(c,c*vec3(.86,.96,.84),smoothstep(.55,.2,n1)*uDry*.6);' + // geniş açık-koyu alanlar, kuru yamalar
+      'float gr=1.-dry;c*=1.+gr*.14*(vnz(rp*1.3+5.)-.5);' + // metre ölçeğinde yumuşak ton oynaması
+      'c=mix(c,c*vec3(.7,.52,.48),uStrata*smoothstep(.14,.4,sl)*smoothstep(.3,.7,fract(vWP.y*.55+n4*.25)));c=mix(c,c*vec3(1.22,1.18,1.1),uStrata*smoothstep(.7,.9,n2)*(1.-smoothstep(.05,.2,sl)));' +
+      'float flat_=1.-smoothstep(.04,.18,sl);c*=1.+uStrata*flat_*.06*sin((vWP.x*.7+vWP.z*.35)*2.6+n3*5.);' +
+      'float low=uStrata*smoothstep(4.6,2.8,vWP.y)*flat_;if(low>.01){vec2 cp=vWP.xz*1.4;vec2 ci=floor(cp),cf=fract(cp);float f1=8.,f2=8.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(float(i),float(j));vec2 q=o+vec2(h21(ci+o),h21(ci+o+7.))-cf;float d=dot(q,q);if(d<f1){f2=f1;f1=d;}else if(d<f2)f2=d;}float crack=1.-smoothstep(.0,.07,sqrt(f2)-sqrt(f1));c=mix(c,c*vec3(.55,.45,.4),low*crack*.8);c*=1.-low*.08;}' +
+      'if(uStrata>.01){c*=.96+.08*vnz(rp*9.);' + // kum tanesi (tek kat, kaba)
+      'float rip=smoothstep(.3,.7,abs(sin((vWP.x*.9+vWP.z*.45)*4.2+2.5*vnz(vWP.xz*.25+9.)+.6*(n3-.5))));c*=1.+flat_*(1.-dry)*.045*(rip-.5)*2.;' + // rüzgâr dalgacıkları (kumda)
+      'vec2 gc=floor(vWP.xz*1.1+2.),gf=fract(vWP.xz*1.1+2.);float pav=0.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(float(i),float(j));vec2 q=o+vec2(.2+.6*h21(gc+o+1.),.2+.6*h21(gc+o+4.))-gf;float e=length(q*vec2(1.,1.4+.6*h21(gc+o+6.)));float rs=.1+.14*h21(gc+o+9.);pav=max(pav,(1.-smoothstep(rs,rs+.12,e))*step(.86,h21(gc+o+2.)));}' + // yassı taşlar (seyrek, iri, yumuşak kenarlı)
+      'float pavA=flat_*smoothstep(.45,.85,n2)*pav;c=mix(c,mix(vec3(.4,.22,.14),vec3(.55,.33,.2),h21(gc+3.))*(.85+.25*n3),pavA*.5);kkLeaf+=pavA*.4;}' +
+      'if(uGrave>.01){float wet=smoothstep(.35,.8,vnz(rp*.08+41.)+.2*(n3-.5))*flat_;c*=1.-.38*wet;' + // ıslak koyu toprak yamaları
+      'vec2 rc=floor(rp*1.3+3.),rf=fract(rp*1.3+3.);float rot=0.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(float(i),float(j));vec2 q=o+vec2(h21(rc+o+1.),h21(rc+o+9.))-rf;float a=h21(rc+o+4.)*6.283;vec2 r=vec2(cos(a)*q.x+sin(a)*q.y,-sin(a)*q.x+cos(a)*q.y);float e=length(r*vec2(1.,1.5+h21(rc+o+2.)));float rr_=.14+.14*h21(rc+o+7.);rot=max(rot,(1.-smoothstep(rr_,rr_+.2,e))*step(.8,h21(rc+o+6.)));}' + // çürük yaprak öbekleri (seyrek, iri, yumuşak)
+      'float rotA=rot*smoothstep(.35,.75,vnz(rp*.5+17.));c=mix(c,vec3(.2,.15,.1),rotA*.38*(1.-wet*.4));kkLeaf+=rotA*.25;' +
+      'float gms=smoothstep(.38,.85,vnz(rp*.4+23.)+.15*(n3-.5))*flat_;c=mix(c,uMoss*(.85+.2*n3),gms*.6);}' + // yosun
+      'if(uFloor>.01){vec3 c0=vColor.rgb;float lit=uFloor*smoothstep(1.02,1.24,c0.r/(c0.g+1e-4))*flat_;' + // orman içi: köşe rengi kahverengiye kaymış yerler
+      'vec2 lp=rp*2.3,li=floor(lp),lf=fract(lp);float leaf=0.;vec3 lcol=vec3(0.);for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 o=vec2(float(i),float(j));vec2 cc=o+vec2(h21(li+o+3.),h21(li+o+5.));vec2 d=lf-cc;float a=h21(li+o+8.)*6.283;vec2 r=vec2(cos(a)*d.x+sin(a)*d.y,-sin(a)*d.x+cos(a)*d.y);float e=length(r*vec2(1.,1.9));float k=(1.-smoothstep(.16,.36,e))*step(.74,h21(li+o+13.));if(k>leaf){leaf=k;float hh=h21(li+o+11.);lcol=mix(vec3(.36,.24,.13),vec3(.52,.37,.19),hh);}}' + // yaprak döküntüsü (seyrek, iri, düşük karşıtlık)
+      'c=mix(c,lcol*(.9+.2*n3),lit*leaf*.28);kkLeaf=lit*leaf*.25;' +
+      'float ms=smoothstep(.4,.88,vnz(rp*.33+31.)+.18*(n3-.5));c=mix(c,uMoss*(.85+.25*n3),uFloor*ms*(.16+.3*lit)*flat_);}' + // yosun yamaları
+      'c*=.94+.07*n3+.03*n4;c=mix(c,c*vec3(.62,.6,.62),smoothstep(.2,.55,sl));' +
+      'float cs=vnz(vWP.xz*.012+vec2(uT*.006,uT*.0025))*.6+vnz(vWP.xz*.03+vec2(uT*.004,0.))*.4;c*=1.-.28*smoothstep(.5,.72,cs);' + // bulut gölgesi
+      'diffuseColor.rgb=c;}';
+    // yüzey kabartısı: yarım metrelik yumuşak tümsekler (dokulu kabartmanın yerine)
+    const nrm = '{vec2 bp=vec2(.8*vWP.x-.6*vWP.z,.6*vWP.x+.8*vWP.z)*.55+2.;float b1=vnz(bp),b2=vnz(bp+vec2(.12,0.)),b3=vnz(bp+vec2(0.,.12));vec3 off=(viewMatrix*vec4((b1-b2)*.8,0.,(b1-b3)*.8,0.)).xyz;normal=normalize(normal+off*(1.-smoothstep(.2,.55,1.-clamp(vWN.y,0.,1.))));normal=normalize(normal+vec3(-dFdx(kkLeaf),-dFdy(kkLeaf),0.)*.8);}';
+    sh.fragmentShader = 'varying vec3 vWP;varying vec3 vWN;uniform float uDry;uniform float uStrata;uniform float uT;uniform float uFloor;uniform float uGrave;uniform vec3 uMoss;float kkLeaf=0.;\n' + GLSLN + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + col).replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + nrm);
   };
   m.customProgramCacheKey = () => 'terr' + bi;
 }
@@ -224,6 +234,16 @@ export function grassField(bi) {
   };
 }
 
+// yumuşak değer gürültüsü (0..1): çimenin sıklığı kare kare değil, yumuşak öbekler halinde değişsin
+function gnz(x, z) {
+  const i = Math.floor(x), j = Math.floor(z);
+  let u = x - i, v = z - j;
+  u = u * u * (3 - 2 * u);
+  v = v * v * (3 - 2 * v);
+  const a = ghash(i, j), b = ghash(i + 1, j), c = ghash(i, j + 1), d = ghash(i + 1, j + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
 export function grassUpd() {
   if (!$G.GF || !$G.P || !$G.MAP) return;
   const g = $G.GF,
@@ -235,26 +255,43 @@ export function grassUpd() {
   const h = g.N >> 1,
     d = g.d,
     col = g.c,
-    m = g.m;
+    m = g.m,
+    M = $G.MAP,
+    C = M.C, CG = M.CG, NN = M.NN,
+    thr = g.bi ? .45 : .3; // sıklık eşiği: Koru'da çayırın çoğu, öbür diyarlarda seyrek öbekler
   let k = 0;
   for (let i = 0; i < g.N; i++) for (let j = 0; j < g.N; j++, k++) {
     const ix = cx + i - h,
       iz = cz + j - h,
       r1 = ghash(ix, iz),
       r2 = ghash(iz + 7.3, ix - 3.1),
+      r3 = ghash(ix * 3.1, iz * 5.7),
       x = (ix + r1) * g.sp,
       z = (iz + r2) * g.sp,
-      y = $G.HT(x, z),
-      pt = ghash(Math.floor(x / 9), Math.floor(z / 9));
-    let s = (g.bi ? .7 : .75) + .65 * ghash(ix * 3.1, iz * 5.7);
-    if (y < $G.WLV + .25 || Math.hypot(x, z) < 9 || Math.abs(x) > 268 || Math.abs(z) > 268 || $G.MAP.pm && $G.MAP.pm(x, z) > .32 || pt < (g.bi ? .55 : .18)) s = 0;
+      y = $G.HT(x, z);
+    let s = 0;
+    if (!(y < $G.WLV + .25 || Math.hypot(x, z) < 9 || Math.abs(x) > 268 || Math.abs(z) > 268)) {
+      // öbek örtüsü: iki ölçekli yumuşak gürültü; kenarda tutamlar küçülür ve seyrelir, yol kenarında da öyle
+      const pt = gnz(x / 14 + 3.7, z / 14 - 1.3) * .65 + gnz(x / 4.3 - 8.1, z / 4.3 + 5.9) * .35,
+        pm = M.pm ? M.pm(x, z) : 0;
+      let cov = Math.min(1, Math.max(0, (pt - thr) / .16)) * Math.min(1, Math.max(0, (.34 - pm) / .22));
+      if (cov > .05 && r3 < cov * 2.5) s = ((g.bi ? .75 : .85) + .7 * ghash(ix * 1.9 + .3, iz * 2.7)) * (.55 + .45 * cov);
+    }
     d.position.set(x, y - .04, z);
     d.rotation.set(0, r1 * 6.283, 0);
-    d.scale.set(s, s * (.8 + .5 * r2), s);
+    d.scale.set(s * (.85 + .4 * r3), s * (.7 + .6 * r2), s * (.85 + .4 * r3));
     d.updateMatrix();
     m.setMatrixAt(k, d.matrix);
-    const v = (g.bi ? .9 : 1.18) + .32 * ghash(ix + .5, iz - .5);
-    col.setRGB(v * (g.bi ? 1 : .96), v * (g.bi ? .97 : 1.08), v * (g.bi ? .92 : .84));
+    // renk: altındaki zemin köşesinin rengine doğru çekilir (kuru yamada sararır, koru içinde kahverengileşir)
+    const v = (g.bi == 1 ? .95 : g.bi ? .95 : 1.08) + .22 * ghash(ix + .5, iz - .5);
+    let tr = 1, tg = 1, tb = 1;
+    if (C && s) {
+      const q = (Math.round((z + M.O) / M.S) * NN + Math.round((x + M.O) / M.S)) * 3, w = g.bi == 1 ? .45 : .6;
+      tr = 1 + (Math.min(1.5, Math.max(.6, C[q] / CG[0])) - 1) * w;
+      tg = 1 + (Math.min(1.5, Math.max(.6, C[q + 1] / CG[1])) - 1) * w;
+      tb = 1 + (Math.min(1.5, Math.max(.6, C[q + 2] / CG[2])) - 1) * w;
+    }
+    col.setRGB(v * tr, v * tg, v * tb);
     m.setColorAt(k, col);
   }
   m.instanceMatrix.needsUpdate = true;
