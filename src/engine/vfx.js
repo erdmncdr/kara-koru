@@ -736,9 +736,10 @@ export function __init_51() {
       // dalga önünde alçak, yumuşak dikey kuşak (24 parça). Hepsi tek karelik havuz örnekleri; a0: çizgilerin sabit açı kayması.
       wave(x, y, z, r, mx, c, a0 = 0) {
         if (!hq()) return;
-        // Kızıl Bozkır'ın açık zemininde toplamalı dolgu beyaza patlar: orada bütün parçalar üçte bir parlaklıkta
+        // Kızıl Bozkır'ın açık zemininde toplamalı dolgu beyaza patlar: orada bütün parçalar üçte bir parlaklıkta;
+        // orta kalitede (son işlem yok, renkler sıkıştırılmıyor) daha da kısılır
         const k = Math.max(0, 1 - r / mx),
-          f = Math.sqrt(k) * ($G.BI == 1 ? .32 : 1);
+          f = Math.sqrt(k) * ($G.BI == 1 ? (SET.q == 1 ? .19 : .32) : 1);
         flat(GRG, x, y + .06, z, r * 2.22, 0, c, 1, .95 * f, 0, 1);
         flat(GRG, x, y + .05, z, r * 1.72, 0, c, 1, .2 * f, 0, 1);
         const N = 20,
