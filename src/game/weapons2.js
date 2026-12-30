@@ -19,14 +19,14 @@ import { atkG } from './hero-anim.js';
 import { calc } from './stats.js';
 import { addStatus } from './status.js';
 import { mkSlash } from './weapon-fx.js';
-import { bolt3, burnMark, near, ring2, tgt, tgts, trailDrop } from './weapons.js';
+import { bolt3, burnMark, mkWave, near, ring2, tgt, tgts, trailDrop } from './weapons.js';
 import { groundAt, los, solidAt } from '../world/terrain.js';
 
 // Cellat Palası'nın boss ve ara bossta infaz tutma şansı (mermi başına)
 export const EXEC_BOSS = .02;
 export const W2 = new Set(['bone', 'rifle', 'aegis', 'rocket', 'tornado', 'dexe', 'sniper', 'noodle', 'dragon', 'mines', 'flask', 'katana', 'blood', 'dagger', 'dice', 'hero', 'corrupt', 'shotgun', 'scythe', 'korizi']);
 const MATS = {};
-let gTorW = null, gMine = null, mMineRing = null;
+let gTorW = null, mMineRing = null;
 
 function pm(c) {
   return MATS[c] || (MATS[c] = BM(c));
@@ -44,9 +44,10 @@ export function mkProj(x, y, z, o, b) {
   const g = new THREE.Group(),
     s = o.sz || 1;
   if (o.g == 'cube') mk(gB, pm(o.c), 0, 0, 0, g).scale.setScalar(.34 * s);
-  else if (o.g || o.long) mk(gPr[o.g || 'dia'], pmv(o.c), 0, 0, 0, g).scale.setScalar(s * (o.gs || 1));
-  else sp(pm(o.c), .3 * s, 0, 0, 0, g);
-  glow(o.c, 1.6 * s, g, .65);
+  // gövdeler görünüşte %25 büyük (varsayılan kamera uzaklığında okunmuyordu); isabet yarıçapı (b.r) değişmez
+  else if (o.g || o.long) mk(gPr[o.g || 'dia'], pmv(o.c), 0, 0, 0, g).scale.setScalar(s * (o.gs || 1) * 1.25);
+  else sp(pm(o.c), .34 * s, 0, 0, 0, g);
+  glow(o.c, 1.9 * s, g, .65);
   g.position.set(x, y, z);
   if (o.long || o.spin) g.lookAt(x + b.vx, y + b.vy, z + b.vz);
   sc.add(g);
@@ -141,17 +142,19 @@ export function fire2(w, s, C, dm, dt, vm) {
   if (k == 'mines') {
     if (w.t <= 0 && $G.ZN2.filter(z => z.mine).length < 6 + n) {
       w.t = s.cd / C.aspd;
-      if (!gMine) gMine = new THREE.CylinderGeometry(.5, .6, .25, 10);
-      // Halka kökün çocuğu; geometri ve malzeme tüm mayınlarda ortak kalır.
+      // Gövde: ortak dişli kapan (vfx.js gPr.trap; köşe renkli, beyaz malzeme). Halka kökün çocuğu; geometri ve malzeme tüm kapanlarda ortak.
       if (!mMineRing) mMineRing = new THREE.MeshBasicMaterial({ color: 0xf05a32, transparent: true, opacity: .28, side: 2, depthWrite: false });
       const y = groundAt(P.x, P.z, P.y - 1) + .15,
-        m = mk(gMine, pm(0x4a3a2a), P.x, y, P.z);
-      m.scale.setScalar(sz);
-      const ring = mk(gRing, mMineRing, 0, .02, 0, m);
+        m = mk(gPr.trap, pmv(0xffffff), P.x, y - .1, P.z);
+      m.scale.setScalar(sz * 1.25);
+      m.rotation.y = Math.random() * 6.283;
+      const ring = mk(gRing, mMineRing, 0, .12, 0, m);
       ring.rotation.x = -Math.PI / 2;
-      ring.scale.setScalar(2.2);
-      glow(0xff4a2a, 1.2, m, .5).position.y = .2;
-      $G.ZN2.push({ m, x: P.x, y, z: P.z, l: s.dur * C.dur, mine: 1, R: 2.2 * sz, BR: 3.8 * sz, d: s.dmg * dm, kb: (s.kb || 1) * C.kb, w: k });
+      ring.scale.setScalar(2.2 / 1.25);
+      // yanıp sönen uyarı ışığı (w2Upd büyütüp küçültür)
+      const lt = glow(0xff4a2a, 1.2, m, .5);
+      lt.position.y = .42;
+      $G.ZN2.push({ m, lt, bl: Math.random() * .9, x: P.x, y, z: P.z, l: s.dur * C.dur, mine: 1, R: 2.2 * sz, BR: 3.8 * sz, d: s.dmg * dm, kb: (s.kb || 1) * C.kb, w: k });
     }
     return;
   }
@@ -184,8 +187,8 @@ export function fire2(w, s, C, dm, dt, vm) {
           calc();
         }
       }
-      mkProj(P.x, P.y + .6, P.z, { c: k == 'bone' ? 0xe8e0c8 : k == 'rifle' ? 0xffd27a : k == 'dexe' ? 0xc8d0e0 : k == 'blood' ? 0xc4302b : k == 'dagger' ? 0xa8e0ff : 0xf0e6c0, sz: k == 'rifle' ? .55 : .8, long: k == 'dexe' || k == 'dagger' || k == 'rifle',
-        g: k == 'bone' ? 'bone' : k == 'rifle' ? 'ndl' : k == 'dagger' ? 'dag' : k == 'dice' ? 'cube' : null, gs: k == 'bone' ? 1.45 : k == 'dagger' ? 1.3 : 1, spin: k == 'bone' || k == 'dice',
+      mkProj(P.x, P.y + .6, P.z, { c: k == 'bone' ? 0xe8e0c8 : k == 'rifle' ? 0xffd27a : k == 'dexe' ? 0xc8d0e0 : k == 'blood' ? 0xc4302b : k == 'dagger' ? 0xa8e0ff : 0xf0e6c0, sz: k == 'rifle' ? .55 : .8, long: k == 'dexe' || k == 'dagger' || k == 'rifle' || k == 'blood',
+        g: k == 'bone' ? 'bone' : k == 'rifle' ? 'ndl' : k == 'dagger' ? 'dag' : k == 'dice' ? 'cube' : k == 'blood' ? 'drp' : null, gs: k == 'bone' ? 1.45 : k == 'dagger' ? 1.3 : k == 'blood' ? 1.25 : 1, spin: k == 'bone' || k == 'dice',
         tr: k == 'rifle' ? [.22, .16, .7] : k == 'dagger' ? [.4, .18, .65] : k == 'bone' ? [.4, .16, .55] : null, core: k == 'rifle' || k == 'dagger' }, {
         vx: d[0] * v, vy: d[1] * v, vz: d[2] * v, l: (rng + 10) / v, d: dmg, prc: s.prc || 0, bnc: s.bnc || 0,
         home: k == 'dagger' ? t : null, exec: k == 'dexe' ? .12 : 0, bm: k == 'blood' ? 1 : 0, el: k == 'dagger' ? 'zap' : null,
@@ -268,7 +271,7 @@ export function fire2(w, s, C, dm, dt, vm) {
         dz = q.z - P.z,
         L = Math.hypot(dx, dz) || 1,
         fl = .8;
-      mkProj(P.x, P.y + .8, P.z, { c: 0x8fe06a, sz: .8, tr: [.4, .2, .4] }, { vx: dx / fl, vy: 7 + (q.y - P.y) / fl, vz: dz / fl, l: 3, d: s.dmg * dm, grav: 1, zone: { R: 2.6 * sz, l: s.dur * C.dur, poi: 1, c: 0x7fae4a }, o: wopt(w, s) });
+      mkProj(P.x, P.y + .8, P.z, { c: 0x8fe06a, sz: .8, g: 'flk', gs: 1.7, spin: 1, tr: [.4, .2, .4] }, { vx: dx / fl, vy: 7 + (q.y - P.y) / fl, vz: dz / fl, l: 3, d: s.dmg * dm, grav: 1, zone: { R: 2.6 * sz, l: s.dur * C.dur, poi: 1, c: 0x7fae4a }, o: wopt(w, s) });
     }
     sfx('throw');
     atkG();
@@ -414,10 +417,9 @@ export function aegisHit(src) {
   if (w.off || $G.P.wdis && $G.P.W.indexOf(w) >= $G.P.wdis) return false;
   w.ch--;
   const C = $G.P.C,
-    s = w.s,
-    o = mk(gRing, new THREE.MeshBasicMaterial({ color: 0xd9b26a, transparent: true, side: 2 }), $G.P.x, $G.P.y - .6, $G.P.z);
-  o.rotation.x = -Math.PI / 2;
-  $G.NV.push({ m: o, r: 1, mx: 7 * (s.sz || 1) * C.size, h: new Set(), d: s.dmg * C.dmg + C.thorns, kb: (s.kb || 1) * C.kb * 2, w: 'aegis' });
+    s = w.s;
+  $G.NV.push(mkWave(0xd9b26a, { r: 1, mx: 7 * (s.sz || 1) * C.size, h: new Set(), d: s.dmg * C.dmg + C.thorns, kb: (s.kb || 1) * C.kb * 2, w: 'aegis' }));
+  if (VFX.hq()) VFX.emit(VFX.STR, $G.P.x, $G.P.y + .4, $G.P.z, { n: 1, sp: [0, 0], life: [.12, .14], s: [1.6, 1.8], s1: 1.7, c: 0xffe6b0, br: .7 });
   inc('blk');
   $G.P.inv = Math.max($G.P.inv, .4);
   sfx('deny');
@@ -530,8 +532,9 @@ export function w2Upd(dt) {
     }
     if (hq) {
       // şerit iz: bu karede alınan yol boyunca, incelerek sönen parça (+ istenirse beyaz çekirdek)
-      VFX.seg(px, py, pz, q.x, q.y, q.z, b.tr[0], b.c, b.tr[1], b.tr[2]);
-      if (b.core) VFX.seg(px, py, pz, q.x, q.y, q.z, b.tr[0] * .38, 0xffffff, b.tr[1] * .6, .85);
+      const tk = VFX.trK(b.vx, b.vy, b.vz, q.x, q.y, q.z);
+      VFX.seg(px, py, pz, q.x, q.y, q.z, b.tr[0], b.c, b.tr[1] * tk, b.tr[2]);
+      if (b.core) VFX.seg(px, py, pz, q.x, q.y, q.z, b.tr[0] * .38, 0xffffff, b.tr[1] * .6 * tk, .85);
     }
     if (b.l <= 0) {
       if (b.boomR) {
@@ -603,6 +606,14 @@ export function w2Upd(dt) {
       }
       if (z.l <= 0 || solidAt(z.x, q.y, z.z)) z.l = 0;
     } else if (z.mine) {
+      if (z.lt) {
+        // 0,9 sn'de bir kısa parlama: ışık büyür, yüksek kalitede üstünde bir an yıldız çakar
+        z.bl += dt;
+        const on = z.bl % .9 < .14;
+        z.lt.scale.setScalar(on ? 2.1 : .7);
+        if (on && !z.on && hq) VFX.emit(VFX.STR, z.x, z.y + .45 * z.m.scale.x, z.z, { n: 1, sp: [0, 0], life: [.1, .12], s: [.7, .8], s1: 1.5, c: 0xff8a5a, br: .8 });
+        z.on = on;
+      }
       let hit = 0;
       for (const e of $G.E) {
         if (e.dead) continue;
@@ -629,6 +640,11 @@ export function w2Upd(dt) {
         VFX.boom(z.x, z.y + .3, z.z, z.BR);
         ring2(z.x, z.y + .1, z.z, 0xff6a2a, z.BR, 28);
         burnMark(z.x, z.y + .3, z.z, z.BR);
+        if (hq) {
+          // kapanan dişler: yerden dışa fırlayan demir kırıntıları ve kısa bir yıldız parlaması
+          VFX.emit(VFX.STR, z.x, z.y + .5, z.z, { n: 1, sp: [0, 0], life: [.1, .12], s: [z.BR * .7, z.BR * .8], s1: 1.6, c: 0xffe0b0, br: .7 });
+          VFX.emit(VFX.DEB, z.x, z.y + .3, z.z, { n: 6, sp: [5, 10], up: 7, life: [.7, 1.1], s: [.08, .14], s1: 1, c: 0x5a5658, g: 28, d: .4, gy: z.y - .1 });
+        }
         sfxAt('boom', z.x, z.z);
         z.l = 0;
       }

@@ -62,7 +62,11 @@ export function warmBuild() {
   const bvc = new THREE.MeshBasicMaterial({ vertexColors: true });
   const bmap = new THREE.MeshBasicMaterial({ map: HALO, transparent: true, depthWrite: false });
   const bmapA = new THREE.MeshBasicMaterial({ map: HALO, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
-  for (const m of [BM(0xffffff), TELM, tr2, dbl, nf, nft, bvc, bmap, bmapA]) add(grp, mk(gB, m, 0, 0, 0, grp)).castShadow = true;
+  // dokulu, çift yüzlü, sisli (seviye atlama ışık sütunu, Girdap halkaları, hortum): ilk seviye atlamada derleniyordu
+  const bmapD = new THREE.MeshBasicMaterial({ map: HALO, transparent: true, depthWrite: false, side: 2 });
+  // köşe renkli, saydam, çift yüzlü (kılıç savuruşu hilali): başlangıç silahının ilk savuruşunda derleniyordu
+  const bvcD = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: 2 });
+  for (const m of [BM(0xffffff), TELM, tr2, dbl, nf, nft, bvc, bmap, bmapA, bmapD, bvcD]) add(grp, mk(gB, m, 0, 0, 0, grp)).castShadow = true;
   // standart: düz gölgeli (L), saydam, çift yüzlü, köşe renkli, zemin kancası (3 biyom), su
   const sdv = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: .5, depthWrite: false, side: 2 });
   const sem = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x333333, transparent: true, opacity: .5 });

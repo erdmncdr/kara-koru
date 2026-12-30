@@ -135,20 +135,13 @@ export function weapons(dt, vm) {
     }
     if (w.k == 'nova' && w.t <= 0) {
       w.t = s.cd / C.aspd;
-      const o = mk(gRing, new THREE.MeshBasicMaterial({
-        color: 0xa8e3d6,
-        transparent: true,
-        side: 2
-      }), $G.P.x, $G.P.y - .6, $G.P.z);
-      o.rotation.x = -Math.PI / 2;
-      $G.NV.push({
-        m: o,
+      $G.NV.push(mkWave(0xa8e3d6, {
         r: 1,
         mx: 12 * s.sz * C.size,
         h: new Set(),
         d: s.dmg * dm,
         kb: 4 * s.kb * C.kb
-      });
+      }));
       sfx('nova');
       VFX.emit(VFX.ADD, $G.P.x, $G.P.y - .6, $G.P.z, {
         n: 34,
@@ -481,14 +474,21 @@ export function weapons(dt, vm) {
       });
     }
     $G.AUm.scale.set(aura.R / .92, 1, aura.R / .92);
-    const ud = $G.AUm.userData;
+    const ud = $G.AUm.userData,
+      bz = $G.BI == 1;
+    // Kızıl Bozkır'ın açık, sıcak zemininde turuncu dolgu zemine karışır: orada dolgu koyu kızıl, rünler açık sarı
+    if (ud.bz !== bz) {
+      ud.bz = bz;
+      ud.r1.material.color.set(bz ? 0xc22e0c : 0xff7a22);
+      ud.r2.material.color.set(bz ? 0xfff0b8 : 0xffd28a);
+    }
     ud.r2.rotation.y -= dt * .45;
     if (aura.p) {
       ud.p = 1;
-      VFX.gring($G.P.x, $G.AUm.position.y + .05, $G.P.z, 0xff8a30, aura.R * .5, aura.R, .32, .3);
+      VFX.gring($G.P.x, $G.AUm.position.y + .05, $G.P.z, bz ? 0xffc050 : 0xff8a30, aura.R * .5, aura.R, .32, bz ? .45 : .3);
     }
     ud.p = Math.max(0, (ud.p || 0) - dt * 5);
-    ud.r1.material.opacity = .56 + .3 * ud.p;
+    ud.r1.material.opacity = (bz ? .62 : .56) + .3 * ud.p;
   } else if ($G.AUm) $G.AUm.visible = false;
   // Ayaz: menzil vuruşlar arasında da okunsun diye soluk, kalıcı bir halka (Kor Halkası'nınki gibi, daha silik)
   if (iceR) {
@@ -507,6 +507,7 @@ export function weapons(dt, vm) {
     const px = q.x, py = q.y, pz = q.z,
       hq = VFX.hq();
     b.l -= dt;
+    if (b.m.userData.tr) b.m.userData.tr.visible = !hq;
     if (!hq || Math.random() < .5) VFX.trail(q.x, q.y, q.z, b.ice ? 0xbff2ff : 0x9fe8d8, .6 * Math.sqrt(b.r / .7), .22);
     for (let k = 0; k < ns && b.l > 0; k++) {
       q.x += b.vx * dt / ns;
@@ -532,9 +533,10 @@ export function weapons(dt, vm) {
       }
     }
     if (hq) {
-      const k = Math.sqrt(b.r / .7);
-      VFX.seg(px, py, pz, q.x, q.y, q.z, .5 * k, b.ice ? 0x7fd8ff : 0x5fe0c4, .16, .6);
-      VFX.seg(px, py, pz, q.x, q.y, q.z, .16 * k, 0xf2ffff, .1, .9);
+      const k = Math.sqrt(b.r / .7),
+        tk = VFX.trK(b.vx, b.vy, b.vz, q.x, q.y, q.z);
+      VFX.seg(px, py, pz, q.x, q.y, q.z, .5 * k, b.ice ? 0x7fd8ff : 0x5fe0c4, .16 * tk, .6);
+      VFX.seg(px, py, pz, q.x, q.y, q.z, .16 * k, 0xf2ffff, .1 * tk, .9);
     }
     if (b.l <= 0) sc.remove(b.m);
   }
@@ -606,10 +608,12 @@ export function weapons(dt, vm) {
   $G.BO = $G.BO.filter(b => !b.done);
   for (const n of $G.NV) {
     n.r += 40 * dt;
-    n.m.scale.setScalar(n.r);
-    n.m.material.opacity = Math.max(0, 1 - n.r / n.mx);
-    const x = n.m.position.x,
-      z = n.m.position.z;
+    const x = n.x,
+      z = n.z;
+    if (n.m) {
+      n.m.scale.setScalar(n.r);
+      n.m.material.opacity = Math.max(0, 1 - n.r / n.mx);
+    } else VFX.wave(x, n.y, z, n.r, n.mx, n.c, n.a0);
     for (const e of $G.E) {
       const p = e.m.position;
       if (!e.dead && !n.h.has(e) && Math.hypot(p.x - x, p.z - z) < n.r + e.r) {
@@ -623,7 +627,7 @@ export function weapons(dt, vm) {
       }
     }
     for (const b of $G.EB) if (Math.hypot(b.m.position.x - x, b.m.position.z - z) < n.r) b.l = 0;
-    if (n.r >= n.mx) kill(n.m);
+    if (n.r >= n.mx && n.m) kill(n.m);
   }
   $G.NV = $G.NV.filter(n => n.r < n.mx);
   for (const f of $G.FB) {
@@ -667,8 +671,11 @@ export function weapons(dt, vm) {
     });
     if (hq) {
       // kuyruk: geniş turuncu-kızıl şerit + ince sarı çekirdek; arada düşen kor kıvılcımları
-      VFX.seg(px, py, pz, q.x, q.y, q.z, 1.25, 0xff5a12, .24, .5);
-      VFX.seg(px, py, pz, q.x, q.y, q.z, .42, 0xffe9a0, .13, .9);
+      // kameradan uzaklaşan topta iz bakış doğrultusunda kısalıp topun parıltısı arkasında kalıyordu: ömür açıya göre uzar
+      const tk = VFX.trK(f.vx, f.vy, f.vz, q.x, q.y, q.z);
+      VFX.seg(px, py, pz, q.x, q.y, q.z, 1.25, 0xff5a12, .24 * tk, .5);
+      VFX.seg(px, py, pz, q.x, q.y, q.z, .42, 0xffe9a0, .13 * tk, .9);
+      if (tk > 1.5) VFX.emit(VFX.ADD, px, py, pz, { n: 1, sp: [0, .6], up: .8, life: [.3, .42], s: [.7, .95], s1: .45, c: 0xff8a2a, c1: 0x7a1404, br: .7 });
       if (Math.random() < .5) VFX.emit(VFX.SPK, q.x, q.y, q.z, { n: 1, sp: [1, 4], life: [.3, .5], s: [.3, .45], s1: .2, c: 0xffc060, c1: 0xff3a08, br: 1.2, g: 12, d: 1 });
     }
     if (f.l <= 0) {
@@ -784,19 +791,37 @@ export function __init_65() {
   mFireC = BM(0xfff0b8);
 }
 
+// Şok dalgası kaydı (Şok Dalgası, Kalkan). Çizim havuzdan gelir (VFX.wave, her kare o anki yarıçapla); yalnız düşük kalitede
+// eski düz halka ağı kurulur. Dalga havadayken kalite değişirse: ağı olan ağıyla biter, olmayan havuzdan çizilir (q:0'da çizilmez, 0,3 sn).
+export function mkWave(c, o) {
+  const P = $G.P;
+  o.x = P.x;
+  o.y = P.y - .6;
+  o.z = P.z;
+  o.c = c;
+  o.a0 = Math.random() * 6.283;
+  o.m = null;
+  if (!VFX.hq()) {
+    o.m = mk(gRing, new THREE.MeshBasicMaterial({ color: c, transparent: true, side: 2 }), o.x, o.y, o.z);
+    o.m.rotation.x = -Math.PI / 2;
+  }
+  return o;
+}
+
 export function mkShot(ice, sz) {
   inc('shots');
   const g = new THREE.Group();
   glow(ice ? 0xbff2ff : 0x9fe8d8, 1.8 * sz, g, .7);
   if (ice) {
     const c = mk(gIce, mIce, 0, 0, 0, g);
-    c.scale.set(.32 * sz, .32 * sz, 1.5 * sz);
-    if (!VFX.hq()) bx(mTrI, .1 * sz, .1 * sz, 1.8 * sz, 0, 0, -1.4 * sz, g);
+    c.scale.set(.38 * sz, .38 * sz, 1.7 * sz);
+    g.userData.tr = bx(mTrI, .1 * sz, .1 * sz, 1.8 * sz, 0, 0, -1.4 * sz, g);
   } else {
     const c = mk(gIce, mBolt, 0, 0, 0, g);
-    c.scale.set(.24 * sz, .24 * sz, 1.1 * sz);
-    if (!VFX.hq()) bx(mTrB, .12 * sz, .12 * sz, 2.4 * sz, 0, 0, -1.5 * sz, g); // şerit izi kutunun yerini alır
+    c.scale.set(.3 * sz, .3 * sz, 1.3 * sz);
+    g.userData.tr = bx(mTrB, .12 * sz, .12 * sz, 2.4 * sz, 0, 0, -1.5 * sz, g);
   }
+  g.userData.tr.visible = !VFX.hq(); // şerit izi kutunun yerini alır; kalite koşu ortasında değişirse her kare yeniden bakılır
   sc.add(g);
   return g;
 }
@@ -814,7 +839,7 @@ export function mkFire() {
 // Kırık çizgili yıldırım / hüzme. Parçalar örnekli şerit havuzundan gelir (eskiden parça başına ayrı kutu ağı kuruluyordu):
 // beyaz çekirdek + mor-mavi hale; gökten inen ana kolda (n ≥ 6) ince yan dallar.
 export function bolt3(ax, ay, az, bx2, by, bz, n, w) {
-  VFX.bolt(ax, ay, az, bx2, by, bz, n, w, 0x7a8cff, n >= 6 ? 1 : 0);
+  VFX.bolt(ax, ay, az, bx2, by, bz, n, w, VFX.zc()[0], n >= 6 ? 1 : 0);
   $G.ZP.push({ l: .26 }); // canlı yıldırım kaydı (ağ taşımaz; çizim şerit havuzunda)
 }
 
