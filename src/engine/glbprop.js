@@ -88,7 +88,9 @@ export const glbPot = inst => glbInst(inst, 'comlek');
 // kutu: eski ağın kutusu yerine kullanılacak ölçü [[x,y,z],[x,y,z]] (eski ağ bozuksa).
 // tut: modelin [x,y,z] noktası eski ağın [x,y,z] noktasına gelir, ölçek o noktanın yüksekliğinden çıkar (fenerin camı ışığa).
 // Yeni model eklemek: dosyayı src/assets/model'e koy, adını ilgili satırın model listesine ekle (yeni tür için yeni satır).
-const MEZAR = ['h_mezar1']; // ikinci taş gelince: ['h_mezar1', 'h_mezar2']
+const MEZAR = ['h_mezar1', 'h_mezar2'];
+// model rengi çarpanı: Mezarlık gecesinde kumtaşı mezarlar ve doygun mavi kaya sırıtıyordu (eski taşlar koyu griydi)
+const HRENK = { h_mezar1: [.5, .54, .66], h_mezar2: [.5, .54, .66], h_kaya3: [.42, .42, .46] };
 export const HARITA = [
   { k: /^rk_moss(?!7)/, model: ['h_kaya1'], gen: 1, boy: .9, yer: .15 },
   { k: /^rk_moss7/, model: ['h_kaya1'], gen: 1, boy: .9, yer: .15, ayna: 1 },
@@ -103,8 +105,8 @@ export const HARITA = [
   { k: /^tomb2$/, model: MEZAR, boy: 1, yer: .15 }, // eski ağın gömülü taban levhası vardı
   { k: /^fence$/, model: ['h_cit'], gen: 1, boy: 1, yari: 1 }, // model çift sıra çıkmış (dört direk, on çubuk): ön sırası kullanılır
   { k: /^lantern$/, model: ['h_fener'], boy: 1, tut: { m: [.18, .52, -.01], e: [.55, 1.88, 0] } },
-  { k: /^agave$/, model: ['h_agave'], gen: 1, boy: 1 }
-  // { k: /^cactus$/, model: ['h_kaktus'], boy: 1 }
+  { k: /^agave$/, model: ['h_agave'], gen: 1, boy: 1 },
+  { k: /^cactus$/, model: ['h_kaktus'], boy: 1 }
 ];
 const harP = {}, harH = {}, harG = {}, hM = new T.Matrix4(), hC = new T.Color(), hV = new T.Vector3();
 // model dosyası: bir kez iner; ağ dünya matrisine işlenir, malzeme çift yüzlü (düşük çokgenli ağdaki küçük delikler arkayı göstermesin)
@@ -118,6 +120,7 @@ function haritaYukle(m) {
     mt.metalness = 0;
     mt.roughness = .9;
     mt.side = T.DoubleSide;
+    if (HRENK[m]) mt.color.setRGB(HRENK[m][0], HRENK[m][1], HRENK[m][2]);
     const geo = ag.geometry.clone().applyMatrix4(ag.matrixWorld);
     for (const a in geo.attributes) if (!/^(position|normal|uv)$/.test(a)) geo.deleteAttribute(a);
     return harH[m] = { geo, mat: ag.material };
