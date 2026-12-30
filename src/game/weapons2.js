@@ -38,8 +38,8 @@ function pmv(c) {
   return MATV[c] || (MATV[c] = new THREE.MeshBasicMaterial({ color: c, vertexColors: true }));
 }
 
-// Genel mermi. o: { c renk, sz boyut, long uçuş yönüne döner, g gövde (gPr anahtarı ya da 'cube'), spin takla atar,
-//   tr [genişlik, ömür, parlaklık] şerit izi, core izde beyaz çekirdek }
+// Genel mermi. o: { c renk, sz boyut, long uçuş yönüne döner, g gövde (gPr anahtarı ya da 'cube'), spin takla atar (2: yatay döner),
+//   tr [genişlik, ömür, parlaklık] şerit izi, core izde beyaz çekirdek, tc iz rengi (yoksa c) }
 export function mkProj(x, y, z, o, b) {
   const g = new THREE.Group(),
     s = o.sz || 1;
@@ -55,6 +55,7 @@ export function mkProj(x, y, z, o, b) {
   b.hit = b.hit || new Set();
   b.r = b.r || .7 * s;
   b.c = o.c;
+  b.tc = o.tc || o.c; // iz rengi: açık renkli gövde (çelik pala, fildişi zar) açık zeminde kaybolmasın diye ayrı verilebilir
   b.long = o.long;
   b.spin = o.spin;
   b.tr = o.tr || [.34 * s, .13, .55];
@@ -187,9 +188,10 @@ export function fire2(w, s, C, dm, dt, vm) {
           calc();
         }
       }
-      mkProj(P.x, P.y + .6, P.z, { c: k == 'bone' ? 0xe8e0c8 : k == 'rifle' ? 0xffd27a : k == 'dexe' ? 0xc8d0e0 : k == 'blood' ? 0xc4302b : k == 'dagger' ? 0xa8e0ff : 0xf0e6c0, sz: k == 'rifle' ? .55 : .8, long: k == 'dexe' || k == 'dagger' || k == 'rifle' || k == 'blood',
-        g: k == 'bone' ? 'bone' : k == 'rifle' ? 'ndl' : k == 'dagger' ? 'dag' : k == 'dice' ? 'cube' : k == 'blood' ? 'drp' : null, gs: k == 'bone' ? 1.45 : k == 'dagger' ? 1.3 : k == 'blood' ? 1.25 : 1, spin: k == 'bone' || k == 'dice',
-        tr: k == 'rifle' ? [.22, .16, .7] : k == 'dagger' ? [.4, .18, .65] : k == 'bone' ? [.4, .16, .55] : null, core: k == 'rifle' || k == 'dagger' }, {
+      mkProj(P.x, P.y + .6, P.z, { c: k == 'bone' ? 0xe8e0c8 : k == 'rifle' ? 0xffd27a : k == 'dexe' ? 0xc8d0e0 : k == 'blood' ? 0xc4302b : k == 'dagger' ? 0xa8e0ff : 0xf0e6c0, sz: k == 'rifle' ? .55 : .8, long: k == 'dagger' || k == 'rifle' || k == 'blood',
+        g: k == 'bone' ? 'bone' : k == 'rifle' ? 'ndl' : k == 'dagger' ? 'dag' : k == 'dice' ? 'die' : k == 'dexe' ? 'pal' : k == 'blood' ? 'drp' : null, gs: k == 'bone' ? 1.45 : k == 'dagger' ? 1.3 : k == 'blood' ? 1.25 : k == 'dice' ? .6 : k == 'dexe' ? 1.35 : 1, spin: k == 'dexe' ? 2 : k == 'bone' || k == 'dice',
+        tr: k == 'rifle' ? [.22, .16, .7] : k == 'dagger' ? [.4, .18, .65] : k == 'bone' ? [.4, .16, .55] : k == 'dexe' ? [.5, .18, .6] : k == 'dice' ? [.36, .16, .6] : null, core: k == 'rifle' || k == 'dagger',
+        tc: k == 'dexe' ? 0xd8303a : k == 'dice' ? 0xffa030 : 0 }, {
         vx: d[0] * v, vy: d[1] * v, vz: d[2] * v, l: (rng + 10) / v, d: dmg, prc: s.prc || 0, bnc: s.bnc || 0,
         home: k == 'dagger' ? t : null, exec: k == 'dexe' ? .12 : 0, bm: k == 'blood' ? 1 : 0, el: k == 'dagger' ? 'zap' : null,
         kb: (s.kb || 1) * C.kb, o: wopt(w, s)
@@ -448,14 +450,14 @@ export function w2Upd(dt) {
       ns = Math.max(1, Math.ceil(spd * dt / .9)),
       px = q.x, py = q.y, pz = q.z;
     if (b.smoke && Math.random() < .35) VFX.emit(VFX.ALP, q.x, q.y, q.z, { n: 1, sp: [0, .4], life: [.3, .6], s: [.3, .5], s1: 1.6, c: 0x5a5048 });
-    else if (!hq && Math.random() < .6) VFX.trail(q.x, q.y, q.z, b.c, .45, .16);
+    else if (!hq && Math.random() < .6) VFX.trail(q.x, q.y, q.z, b.tc, .45, .16);
     if (hq) {
       if (b.smoke) VFX.emit(VFX.ADD, q.x, q.y, q.z, { n: 1, sp: [0, 1], life: [.14, .22], s: [.5, .7], s1: .2, c: 0xffc050, c1: 0x8a1404 }); // roket alevi
       else if (b.el == 'zap' && Math.random() < .35) VFX.emit(VFX.SPK, q.x, q.y, q.z, { n: 1, sp: [3, 7], life: [.1, .18], s: [.25, .4], s1: .2, c: 0xcfe2ff, br: 1.3, d: 3 });
     }
     if (b.decay) b.d *= Math.exp(-dt * 2.2);
     if (b.long) b.m.lookAt(q.x + b.vx, q.y + b.vy, q.z + b.vz);
-    else if (b.spin) b.m.rotateX(dt * 15);
+    else if (b.spin) b.spin == 2 ? b.m.rotateY(dt * 17) : b.m.rotateX(dt * 15);
     for (let k = 0; k < ns && b.l > 0; k++) {
       q.x += b.vx * dt / ns;
       q.y += b.vy * dt / ns;
@@ -533,7 +535,7 @@ export function w2Upd(dt) {
     if (hq) {
       // şerit iz: bu karede alınan yol boyunca, incelerek sönen parça (+ istenirse beyaz çekirdek)
       const tk = VFX.trK(b.vx, b.vy, b.vz, q.x, q.y, q.z);
-      VFX.seg(px, py, pz, q.x, q.y, q.z, b.tr[0], b.c, b.tr[1] * tk, b.tr[2]);
+      VFX.seg(px, py, pz, q.x, q.y, q.z, b.tr[0], b.tc, b.tr[1] * tk, b.tr[2]);
       if (b.core) VFX.seg(px, py, pz, q.x, q.y, q.z, b.tr[0] * .38, 0xffffff, b.tr[1] * .6 * tk, .85);
     }
     if (b.l <= 0) {

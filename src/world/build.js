@@ -698,7 +698,7 @@ export function buildMap(bi) {
     // ---- MEZARLIK: ölü ağaçlar, mezar parselleri (taş sıraları + parmaklık + fener), türbeler, sazlık, karga
     const tr = pick(130, (x, z) => ok(x, z, 3) && slope(x, z) < 1);
     [['dead1', 1], ['dead2', 4]].forEach(([k, sd], j) => vegInst(treeGeo('dead', sd, 't'), tr.filter((_, i) => i % 2 == j), (d, p) => {
-      const s = rn(1, 1.8),
+      const s = rn(1, 1.5), // modelli kuru ağaç 1.8'de 7,6 birime çıkıp kahramanı (2,9) cüce bırakıyordu
         hb = M.ht(p[0], p[1]);
       at2(d, p, hb - .1, s);
       addObs({

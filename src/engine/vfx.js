@@ -1325,7 +1325,7 @@ function ebGeos() {
 }
 // Oyuncu mermisi gövdeleri: yerel Z boyunca dönel, beyaz ve sahte gölgeli (renk malzemeden gelir); hepsi ortak, atış başına geometri kurulmaz.
 // dia: sivri uçlu genel uzun mermi · ndl: ince iz mermisi (tüfek, keskin nişancı) · dag: kabzalı hançer · bone: iki başlı kemik · rkt: roket
-// drp: kuyruklu damla (Kan Büyüsü) · flk: tıpalı şişe (Zehir Şişesi) · trap: dişli kapan (Kapan; Y yukarı, köşe renkleri kendi içinde: beyaz malzemeyle çizilir)
+// pal: enli pala (Cellat Palası) · die: aşık zarı (Zar) · drp: kuyruklu damla (Kan Büyüsü) · flk: tıpalı şişe (Zehir Şişesi) · trap: dişli kapan (Kapan; Y yukarı, köşe renkleri kendi içinde: beyaz malzemeyle çizilir)
 function prGeos() {
   const w = [1, 1, 1], d = [.72, .72, .76],
     g = (pr, n, M) => {
@@ -1333,8 +1333,13 @@ function prGeos() {
       lathe(T, pr, n, M, 1);
       return T.geo();
     },
-    flat = new THREE.Matrix4().makeScale(1, .4, 1);
+    flat = new THREE.Matrix4().makeScale(1, .4, 1),
+    yassi = new THREE.Matrix4().makeScale(1, .22, 1), // pala: yüzü yukarı bakar, yatay döner (spin 2): üstten bakan kamerada hep enli görünür
+    sap = [.3, .2, .16], kizil = [.8, .14, .1];
   return {
+    // pal: Cellat Palası (koyu sap, balçak, uca doğru genişleyen enli namlu) · die: aşık zarı (iki ucu kızıl boyalı fildişi küp)
+    pal: g([[-.8, 0, sap], [-.78, .07, sap], [-.42, .07, sap], [-.4, .2, sap], [-.32, .2, sap], [-.3, .12, d], [.3, .3, w], [.62, .27, w], [.85, 0, w]], 4, yassi),
+    die: g([[-.5, 0, kizil], [-.5, .52, kizil], [-.36, .707, w], [.36, .707, w], [.5, .52, kizil], [.5, 0, kizil]], 4),
     dia: g([[-.75, 0, d], [-.25, .12, w], [.3, .1, w], [.75, 0, w]], 4),
     ndl: g([[-1, 0, d], [-.5, .055, w], [.55, .065, w], [1, 0, w]], 4),
     dag: g([[-.72, 0, d], [-.6, .07, d], [-.34, .07, d], [-.32, .24, w], [-.24, .24, w], [-.22, .12, w], [.25, .11, w], [.85, 0, w]], 4, flat),
