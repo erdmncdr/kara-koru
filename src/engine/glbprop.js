@@ -78,6 +78,143 @@ export function glbInst(inst, k) {
 }
 export const glbPot = inst => glbInst(inst, 'comlek');
 
+// harita süsleri (kaya, mezar taşı, çit, fener, agav): world/build.js vegInst bunları tür başına parça parça örnekli çizer. Model inince
+// her parçanın geometrisi ve malzemesi yerinde değişir; örneklerin yeri, dönüşü, ölçeği, rengi, gölgesi ve parça kırpması aynen kalır.
+// Engel, çarpışma, harita işareti eski koddan gelir; buraya bağlı değildir. Yüklenemeyen modelin eski ağı kalır.
+// k: eski geometrinin anahtarı (userData.key). model: dosya adları; birden çoksa her örnek yerine göre birini seçer (haritaSec).
+// boy: ölçek katı. gen: 1 ise yatay genişliğe, değilse yüksekliğe göre eşlenir. yer: tabanı kaldır (eski ağın boyunun oranı).
+// don: y dönüşü (modelin eski ağın bakışına gelmesi için). ayna: x'te aynalı kopya (geometride; örnek ölçeği eksi olsa ışık ters dönerdi).
+// yari: modelin yalnız +z yarısı alınır (üçgenin ortası z ortasının önündeyse).
+// kutu: eski ağın kutusu yerine kullanılacak ölçü [[x,y,z],[x,y,z]] (eski ağ bozuksa).
+// tut: modelin [x,y,z] noktası eski ağın [x,y,z] noktasına gelir, ölçek o noktanın yüksekliğinden çıkar (fenerin camı ışığa).
+// Yeni model eklemek: dosyayı src/assets/model'e koy, adını ilgili satırın model listesine ekle (yeni tür için yeni satır).
+const MEZAR = ['h_mezar1']; // ikinci taş gelince: ['h_mezar1', 'h_mezar2']
+export const HARITA = [
+  { k: /^rk_moss(?!7)/, model: ['h_kaya1'], gen: 1, boy: .9, yer: .15 },
+  { k: /^rk_moss7/, model: ['h_kaya1'], gen: 1, boy: .9, yer: .15, ayna: 1 },
+  { k: /^rk_red(?!7)/, model: ['h_kaya2'], gen: 1, boy: .95, yer: .15 },
+  { k: /^rk_red7/, model: ['h_kaya2'], gen: 1, boy: .95, yer: .15, ayna: 1 },
+  { k: /^rk_dark(?!7)/, model: ['h_kaya3'], gen: 1, boy: .85, yer: 0 },
+  { k: /^rk_dark7/, model: ['h_kaya3'], gen: 1, boy: .85, yer: 0, ayna: 1 },
+  { k: /^outcrop$/, model: ['h_kaya2'], gen: 1, boy: 1.1, don: Math.PI / 2 },
+  { k: /^spire1$/, model: ['h_kayakule'], boy: 1, kutu: [[-1.55, -.5, -1.55], [1.55, 8.6, 1.55]] }, // eski ağ boş çıkıyordu (görünmez engel): tasarım ölçüsü
+  { k: /^tomb0$/, model: MEZAR, boy: 1 },
+  { k: /^tomb1$/, model: MEZAR, boy: 1 },
+  { k: /^tomb2$/, model: MEZAR, boy: 1, yer: .15 }, // eski ağın gömülü taban levhası vardı
+  { k: /^fence$/, model: ['h_cit'], gen: 1, boy: 1, yari: 1 }, // model çift sıra çıkmış (dört direk, on çubuk): ön sırası kullanılır
+  { k: /^lantern$/, model: ['h_fener'], boy: 1, tut: { m: [.18, .52, -.01], e: [.55, 1.88, 0] } },
+  { k: /^agave$/, model: ['h_agave'], gen: 1, boy: 1 }
+  // { k: /^cactus$/, model: ['h_kaktus'], boy: 1 }
+];
+const harP = {}, harH = {}, harG = {}, hM = new T.Matrix4(), hC = new T.Color(), hV = new T.Vector3();
+// model dosyası: bir kez iner; ağ dünya matrisine işlenir, malzeme çift yüzlü (düşük çokgenli ağdaki küçük delikler arkayı göstermesin)
+function haritaYukle(m) {
+  if (!harP[m]) harP[m] = LD.loadAsync(U(m)).then(g => {
+    g.scene.updateMatrixWorld(true);
+    /** @type {any} */ let ag = null;
+    g.scene.traverse(o => { if (!ag && /** @type {any} */ (o).isMesh) ag = o; });
+    if (!ag) throw new Error('ağ yok');
+    const mt = ag.material;
+    mt.metalness = 0;
+    mt.roughness = .9;
+    mt.side = T.DoubleSide;
+    const geo = ag.geometry.clone().applyMatrix4(ag.matrixWorld);
+    for (const a in geo.attributes) if (!/^(position|normal|uv)$/.test(a)) geo.deleteAttribute(a);
+    return harH[m] = { geo, mat: ag.material };
+  }).catch(e => { harH[m] = null; console.warn('Harita modeli yüklenemedi', m, e); return null; });
+  return harP[m];
+}
+// modeli eski ağın kutusuna oturt: yatayda ortası, tabanı eski ağın tabanı; (anahtar, model) başına bir kez
+function haritaGeo(t, m, eski, key) {
+  const id = key + '|' + m;
+  if (harG[id]) return harG[id];
+  const geo = harH[m].geo.clone();
+  if (t.don) geo.rotateY(t.don);
+  if (t.ayna) {
+    geo.scale(-1, 1, 1);
+    const ix = geo.index;
+    if (ix) for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i + 1); ix.setX(i + 1, ix.getX(i + 2)); ix.setX(i + 2, a); }
+  }
+  if (t.yari && geo.index) {
+    geo.computeBoundingBox();
+    const ix = geo.index, ps = geo.attributes.position, zo = (geo.boundingBox.min.z + geo.boundingBox.max.z) / 2, kal = [];
+    for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i), b = ix.getX(i + 1), c = ix.getX(i + 2); if (ps.getZ(a) + ps.getZ(b) + ps.getZ(c) > zo * 3) kal.push(a, b, c); }
+    geo.setIndex(kal);
+  }
+  if (!eski.boundingBox) eski.computeBoundingBox();
+  haritaKutu(geo);
+  const b0 = t.kutu ? new T.Box3(new T.Vector3(...t.kutu[0]), new T.Vector3(...t.kutu[1])) : eski.boundingBox, b1 = geo.boundingBox, h0 = b0.max.y - b0.min.y, h1 = Math.max(1e-4, b1.max.y - b1.min.y), boy = t.boy || 1;
+  let s, ox = (b1.min.x + b1.max.x) / 2, oz = (b1.min.z + b1.max.z) / 2, hx = (b0.min.x + b0.max.x) / 2, hz = (b0.min.z + b0.max.z) / 2;
+  if (t.tut) {
+    s = (t.tut.e[1] - b0.min.y) / Math.max(1e-4, t.tut.m[1] - b1.min.y) * boy;
+    ox = t.tut.m[0]; oz = t.tut.m[2]; hx = t.tut.e[0]; hz = t.tut.e[2];
+  } else if (t.gen) s = Math.max(b0.max.x - b0.min.x, b0.max.z - b0.min.z) / Math.max(1e-4, b1.max.x - b1.min.x, b1.max.z - b1.min.z) * boy;
+  else s = h0 / h1 * boy;
+  geo.translate(-ox, -b1.min.y, -oz).scale(s, s, s).translate(hx, b0.min.y + (t.yer || 0) * h0, hz);
+  geo.computeBoundingSphere();
+  geo.userData = eski.userData; // anahtar aynı kalır (testler ve tür seçimi)
+  return harG[id] = geo;
+}
+// kutu yalnız kullanılan köşelerden (yarısı atılmış modelde atılan köşeler sayılmaz)
+function haritaKutu(geo) {
+  const ix = geo.index, ps = geo.attributes.position, b = geo.boundingBox = new T.Box3();
+  if (!ix) return b.setFromBufferAttribute(ps);
+  for (let i = 0; i < ix.count; i++) b.expandByPoint(hV.fromBufferAttribute(ps, ix.getX(i)));
+  return b;
+}
+// birden çok modeli olan türde örnek hangi modeli alır: yalnız yerine bağlı (rastgele sayı tüketmez, harita aynı kalır)
+export const haritaSec = (x, z, n) => ((Math.imul(Math.round(x * 16), 73856093) ^ Math.imul(Math.round(z * 16), 19349663)) >>> 0) % n;
+// parça geometrisi: köşe verisi paylaşılır, sınır küresi parçadaki örneklerin dünyadaki yerinden (vegInst ile aynı kural)
+function haritaParca(im, geo) {
+  const g = new T.BufferGeometry();
+  for (const a in geo.attributes) g.setAttribute(a, geo.attributes[a]);
+  if (geo.index) g.setIndex(geo.index);
+  g.userData = geo.userData;
+  const bs = geo.boundingSphere, gr = bs.radius + bs.center.length(), e = im.instanceMatrix.array;
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, z0 = 1e9, z1 = -1e9, sm = 1;
+  for (let i = 0; i < im.count; i++) {
+    const o = i * 16, x = e[o + 12], y = e[o + 13], z = e[o + 14];
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z);
+    sm = Math.max(sm, Math.hypot(e[o], e[o + 1], e[o + 2]), Math.hypot(e[o + 4], e[o + 5], e[o + 6]), Math.hypot(e[o + 8], e[o + 9], e[o + 10]));
+  }
+  g.boundingSphere = new T.Sphere(new T.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + gr * sm);
+  im.geometry = g;
+  im.boundingSphere = g.boundingSphere; // örnekli ağın kendi küresi: yoksa three bunu geometri küresinden yanlış türetir
+  im.boundingBox = null;
+}
+// im: vegInst'in bir parçası. yeni: tür birkaç modele bölünürse eklenen her yeni parça için çağrılır (uzaklık kırpma listesi)
+export function haritaInst(im, yeni) {
+  if (!meshyOn() || !im) return;
+  const eski = im.geometry, key = eski.userData && eski.userData.key, t = key && HARITA.find(h => h.k.test(key));
+  if (!t) return;
+  const tak = () => {
+    const L = t.model.filter(m => harH[m]);
+    if (!L.length || im.geometry !== eski || !im.parent) return; // model yok ya da bu arada harita yeniden kuruldu
+    if (L.length == 1) { haritaParca(im, haritaGeo(t, L[0], eski, key)); im.material = harH[L[0]].mat; return; }
+    const kume = L.map(() => []);
+    for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, hM); kume[haritaSec(hM.elements[12], hM.elements[14], L.length)].push(i); }
+    const ilk = kume.findIndex(k => k.length);
+    L.forEach((m, j) => {
+      if (j == ilk || !kume[j].length) return;
+      const y = new T.InstancedMesh(eski, harH[m].mat, kume[j].length);
+      kume[j].forEach((i, n) => { im.getMatrixAt(i, hM); y.setMatrixAt(n, hM); if (im.instanceColor) { im.getColorAt(i, hC); y.setColorAt(n, hC); } });
+      y.castShadow = im.castShadow; y.receiveShadow = im.receiveShadow; y.visible = im.visible;
+      haritaParca(y, haritaGeo(t, m, eski, key));
+      im.parent.add(y);
+      if (yeni) yeni(y);
+    });
+    kume[ilk].forEach((i, n) => { if (i == n) return; im.getMatrixAt(i, hM); im.setMatrixAt(n, hM); if (im.instanceColor) { im.getColorAt(i, hC); im.setColorAt(n, hC); } });
+    im.count = kume[ilk].length;
+    im.instanceMatrix.needsUpdate = true;
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    haritaParca(im, haritaGeo(t, L[ilk], eski, key));
+    im.material = harH[L[ilk]].mat;
+  };
+  // hepsi inmiş (ya da inemeyeceği belli olmuş) ise hemen: aşama yeniden kurulurken eski ağ bir kare bile görünmesin
+  if (t.model.every(m => m in harH)) return tak();
+  Promise.all(t.model.map(haritaYukle)).then(tak);
+}
+
 const LD = new GLTFLoader(), cache = {};
 function malzeme(o) {
   if (!o.isMesh) return;
