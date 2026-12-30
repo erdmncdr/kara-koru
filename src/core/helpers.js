@@ -109,6 +109,7 @@ export function freeG(o) {
 }
 
 export function kill(o) {
+  if (!o) return; // ağı olmayan kayıt (çizimi havuzdan gelen şok dalgası)
   sc.remove(o);
   freeG(o);
   o.material && o.material.dispose && o.material.dispose();

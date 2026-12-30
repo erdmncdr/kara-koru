@@ -1247,7 +1247,7 @@ export function upd(dt) {
     calc();
     fireHook('level', { lv: $G.P.lv });
     sfx('lvl');
-    ringFx($G.P.x, $G.P.y - .8, $G.P.z, 0xa8e3d6, 7, 18);
+    if (!VFX.hq()) ringFx($G.P.x, $G.P.y - .8, $G.P.z, 0xa8e3d6, 7, 18); // yüksek kalitede halka havuzdan gelir (VFX.lvl)
     VFX.lvl($G.P.x, $G.P.y, $G.P.z);
     choose('level', luOpts());
   }
@@ -1313,6 +1313,10 @@ export function fxUpd(dt) {
       }
     } else if (d.melt) {
       const k = 1 - d.t / d.d0;
+      if (d.fe && d.d0 - d.t > .07) {
+        unflash(d.fe);
+        d.fe = null;
+      }
       st.dead = 1;
       st.fly = 0;
       q.x = cl(q.x + d.vx * dt * (1 - k));
@@ -1350,7 +1354,10 @@ export function fxUpd(dt) {
       }
     }
     ANIM.cr(d.u, d.ty, st, dt);
-    if (d.t <= 0) rmE(d.m, d.u);
+    if (d.t <= 0) {
+      if (d.fe) unflash(d.fe); // gövde havuza beyaz dönmesin
+      rmE(d.m, d.u);
+    }
   }
   $G.DY = $G.DY.filter(d => d.t > 0);
   for (const r of $G.FXR) {

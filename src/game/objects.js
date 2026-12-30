@@ -18,7 +18,7 @@ import { art } from '../ui/icons.js';
 import { spawn } from './enemies.js';
 import { chestBeam } from '../engine/gfx.js';
 import { BM, BMc, VMAT, envG, gCn, gSp, glow, mk, sc } from '../engine/renderer.js';
-import { gCoin, gXp, mGem, mGold, mHeal } from '../engine/vfx.js';
+import { gCoin, gXp, mGem, mGold, mHeal, unflash } from '../engine/vfx.js';
 import { mkDrums, mkGraves } from './features.js';
 import { calc } from './stats.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -608,6 +608,7 @@ export function drop(x, z, ty, v, fy) {
 
 export function setupStage() {
   glbDusmanHazirla(); // sıradan düşmanların modelleri arkada iner (engine/glbdusman.js); inene dek kodla kurulan gövde
+  for (const d of $G.DY) if (d.fe) unflash(d.fe); // eriyen gövde havuza beyaz dönmesin
   [$G.E, $G.B, $G.B2, $G.ZN2, $G.EB, $G.G, $G.CH, $G.OB, $G.PT, $G.ZP, $G.SH, $G.POT, $G.BRK, $G.FB, $G.PU, $G.AX, $G.BO, $G.SW, $G.DY, $G.NP, $G.FXR, $G.SLS, $G.VXS, $G.MZ, $G.KS].forEach(clr);
   $G.MZC = null;
   // boss bölgeleri (lav, kum, buz): temizlenmezse eski koşunun bölgeleri yeni oyuncuyu yakar

@@ -258,11 +258,13 @@ export function hurtE(e, d, noNum, o) {
   }
 }
 
-export function die(e) {
-  unflash(e);
+// fx: ölüm patlaması çizildi mi (VFX.die'ın dönüşü); çizilmediyse (kare sınırı, ekran dışı) kül zerresi de atılmaz
+export function die(e, fx = true) {
   if (e.u.tel) e.u.tel.visible = false;
   e.m.scale.setScalar(e.ba);
   const q = e.m.position;
+  // beyaz parlama yalnız patlaması çizilen sıradan ölümde gövdede kalır (toplu ölümde elli beyaz gövde birden durmasın)
+  if ($G.DY.length >= 45 || e.t == 3 || e.mini || !fx) unflash(e);
   if ($G.DY.length >= 45) {
     rmE(e.m, e.u);
     return;
@@ -279,11 +281,12 @@ export function die(e) {
       t: .55,
       d0: .55,
       melt: 1,
+      fe: e.fl ? e : null, // son vuruşun beyaz parlaması eriyişin ilk 0,07 sn'sinde gövdede kalır (fxUpd söndürür)
       s: e.ba,
       vx: dx / dl * 2.5,
       vz: dz / dl * 2.5
     });
-    VFX.emit(VFX.ALP, q.x, q.y + e.r * .6, q.z, { n: 6, sp: [.5, 2], up: 1.5, life: [.5, .9], s: [.08, .16], s1: .3, c: $G.BI == 2 ? 0x9a8ad0 : 0x4a3a30, g: 1, d: 1 });
+    if (fx) VFX.emit(VFX.ALP, q.x, q.y + e.r * .6, q.z, { n: 6, sp: [.5, 2], up: 1.5, life: [.5, .9], s: [.08, .16], s1: .3, c: $G.BI == 2 ? 0x9a8ad0 : 0x4a3a30, g: 1, d: 1 });
   } else $G.DY.push({
     m: e.m,
     t: e.boss ? 2.6 : 1.1,
@@ -352,8 +355,7 @@ export function killE(e) {
     y: q.y + e.r * 1.2,
     z: q.z
   };
-  VFX.die(q.x, q.y, q.z, e.t, e.r, e.t == 3 || e.mini || e.el);
-  die(e);
+  die(e, VFX.die(q.x, q.y, q.z, e.t, e.r, e.t == 3 || e.mini || e.el, e.kd && e.kd.tint ? e.kd.tint[0] : null));
   sfxAt(e.t != 3 && e.t != 2 && !e.mini ? 'bonk' : 'kill', q.x, q.z, e.t);
   if (e.t != 3 && e.t != 2 && !e.mini && Math.random() < .3) sfxAt('kill', q.x, q.z, e.t);
   if (e.t == 3) {

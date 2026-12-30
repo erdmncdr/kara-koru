@@ -159,9 +159,17 @@ export function __init_69() {
   gVr = new THREE.RingGeometry(.2, 1, 40, 1);
 }
 
+// biten girdabın ağları ve malzemeleri buraya döner; yeni girdap önce buradan alır (atış başına malzeme kurulmaz)
+const VXF = [];
 export function mkVortex(x, z, Rr, d, l) {
   const y = groundAt(x, z, $G.P.y + 2) + .12,
-    g = new THREE.Group();
+    f = VXF.pop();
+  if (f) {
+    f.m.position.set(x, y, z);
+    sc.add(f.m);
+    return { m: f.m, c: f.c, r1: f.r1, r2: f.r2, x, z, y, R: Rr, d, l, L: l, tk: .2, ph: Math.random() * 6.283 };
+  }
+  const g = new THREE.Group();
   g.position.set(x, y, z);
   const c = mk(gVc, new THREE.MeshBasicMaterial({
     color: 0x07030c,
@@ -205,7 +213,8 @@ export function mkVortex(x, z, Rr, d, l) {
     d,
     l,
     L: l,
-    tk: .2
+    tk: .2,
+    ph: Math.random() * 6.283
   };
 }
 
@@ -221,6 +230,29 @@ export function vxUpd(dt) {
     v.r2.material.opacity = .75 * a;
     v.r1.rotation.z += dt * 5;
     v.r2.rotation.z -= dt * 8;
+    if (VFX.hq() && a > .02) {
+      // üç sarmal kol: dışta geniş ve mor, merkeze doğru incelip açılır; kenarda yerden yüksek, ortada yere iner (çanak).
+      // Kollar tek karelik şeritlerden kurulur ve iç halkayla aynı yönde döner; kenarda yavaş atan ince bir sınır halkası.
+      v.ph += dt * 5.5;
+      const Rv = v.R * (.55 + .45 * fi), N = 6;
+      for (let arm = 0; arm < 3; arm++) {
+        let ox = 0, oy = 0, oz = 0;
+        for (let i = 0; i <= N; i++) {
+          const u = i / N,
+            an = v.ph + arm * 2.0944 + u * 2.7,
+            rr = Rv * (1.08 - .9 * u),
+            x = v.x + Math.cos(an) * rr, z = v.z + Math.sin(an) * rr,
+            y = v.y + .12 + .85 * (1 - u) * (1 - u);
+          if (i) {
+            const k = (i - .5) / N;
+            VFX.segNow(ox, oy, oz, x, y, z, Rv * (.44 - .24 * k), 0x7a48ff, (.3 + .3 * k) * a);
+            VFX.segNow(ox, oy, oz, x, y, z, Rv * (.13 - .06 * k), 0xe6d4ff, (.5 + .4 * k) * a);
+          }
+          ox = x; oy = y; oz = z;
+        }
+      }
+      VFX.ringNow(v.x, v.y + .04, v.z, Rv * (1 + .04 * Math.sin(v.ph * 1.3)), 0x8a5cff, .32 * a);
+    }
     v.tk -= dt;
     const tick = v.tk <= 0;
     if (tick) v.tk = .4;
@@ -282,13 +314,18 @@ export function vxUpd(dt) {
         c1: 0x2a0a5a,
         d: 3
       });
-      ringFx(v.x, v.y + .1, v.z, 0xb47aff, v.R * 1.2, 20);
+      if (VFX.hq()) {
+        // içe çöküp patlama: iki halka, yerde mor çatlak, ortada yıldız parlaması, dışa savrulan kıvılcımlar
+        VFX.gring(v.x, v.y + .06, v.z, 0xb47aff, v.R * .3, v.R * 1.45, .34, .85);
+        VFX.gring(v.x, v.y + .05, v.z, 0xe6d4ff, v.R * .2, v.R * .9, .22, .5);
+        VFX.crack(v.x, v.y + .04, v.z, v.R * .75, 0xc8a0ff, .7, .8);
+        VFX.emit(VFX.STR, v.x, v.y + .6, v.z, { n: 1, sp: [0, 0], life: [.12, .14], s: [v.R * .9, v.R], s1: 1.8, c: 0xf0e0ff, br: .8 });
+        VFX.emit(VFX.SPK, v.x, v.y + .4, v.z, { n: 10, sp: [v.R * 3, v.R * 6], up: 3, life: [.2, .4], s: [.35, .55], s1: .2, c: 0xe0c8ff, c1: 0x5a2cff, br: 1.3, g: 10, d: 2 });
+      } else ringFx(v.x, v.y + .1, v.z, 0xb47aff, v.R * 1.2, 20);
       sfxAt('boom', v.x, v.z);
       $G.shk = Math.max($G.shk, .15);
       sc.remove(v.m);
-      v.c.material.dispose();
-      v.r1.material.dispose();
-      v.r2.material.dispose();
+      VXF.push({ m: v.m, c: v.c, r1: v.r1, r2: v.r2 });
       v.done = 1;
     }
   }
