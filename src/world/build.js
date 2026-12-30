@@ -16,7 +16,7 @@ import { MODELS } from '../geo/models.js';
 import { MAPGEN } from './mapgen.js';
 import { MAPM } from './mapm.js';
 import { BIO, WG, addObs, gridAdd, pad } from './terrain.js';
-import { glbProp, haritaInst } from '../engine/glbprop.js';
+import { glbProp, haritaInst, simgeKur, simgeVar } from '../engine/glbprop.js';
 
 export let WTEX, CLTEX, P2h;
 
@@ -145,12 +145,17 @@ export function placeLM(o, M) {
     if (o.t == 'mesa') o.topY = o.H(0, 0);
     m = MAPM[o.t](o, ds);
   }
+  // yeni modeli olan parçalar (m.yp): modeli beklenenler yapının ağına girmez, ayrı çizilir (engine/glbprop.js simgeKur);
+  // modeller kapalıysa ya da dosya yüklenemediyse eski geometrileri eskisi gibi yapının ağına katılır
   const y0 = ab ? 0 : base,
-    g = GEO.tf(m.g, {
+    yer = {
       r: [0, o.ry, 0],
       t: [cx, y0, cz]
-    });
-  addMesh(g, true);
+    },
+    yeni = (m.yp || []).filter(p => simgeVar(p.m)),
+    kalan = GEO.merge(m.g, (m.yp || []).filter(p => !simgeVar(p.m)).map(p => p.g));
+  if (kalan.p.length) addMesh(GEO.tf(kalan, yer), true);
+  if (yeni.length) simgeKur(yeni, new THREE.Matrix4().makeRotationY(o.ry).setPosition(cx, y0, cz), WG, ps => addMesh(GEO.tf(GEO.merge(ps.map(p => p.g)), yer), true), $G.BI == 2);
   for (const s of m.c) {
     if (s.p) {
       const [x, z, w, d, top, bot] = s.p,
@@ -897,11 +902,17 @@ export function buildMap(bi) {
           r = oa.r * rn(1.05, 2.4);
         return [oa.x + Math.cos(a) * r, oa.z + Math.sin(a) * r];
       }).filter(([x, z]) => M.ht(x, z) > $G.WLV + .3), (d, p) => at2(d, p, M.ht(p[0], p[1]) - .03, rn(1, 1.8), rn(.9, 1.5)), [0x9ad070, 0x7ab860, 0xb0d880]);
+      const yp = []; // palmiyeler: yeni modelle tek örnekli ağ; model yoksa eskisi gibi ağaç başına bir ağ
       pal.forEach((p, i) => {
-        addMesh(GEO.tf(MAPM.palm(i + 20), {
-          r: [0, rn(0, 6.28), 0],
-          t: [p[0], M.ht(p[0], p[1]) - .1, p[1]]
-        }));
+        const g0 = MAPM.palm(i + 20),
+          ry = rn(0, 6.28),
+          y = M.ht(p[0], p[1]) - .1,
+          g = GEO.tf(g0, {
+            r: [0, ry, 0],
+            t: [p[0], y, p[1]]
+          });
+        if (simgeVar('h_palmiye')) yp.push({ m: 'h_palmiye', g, x: p[0], y, z: p[1], ry });
+        else addMesh(g);
         addObs({
           x: p[0],
           z: p[1],
@@ -909,6 +920,7 @@ export function buildMap(bi) {
           t: M.ht(p[0], p[1]) + 6
         });
       });
+      if (yp.length) simgeKur(yp, new THREE.Matrix4(), WG, ps => addMesh(GEO.merge(ps.map(p => p.g))));
     }
     const tgeo = toBG(MAPM.tumble(1));
     for (let i = 0; i < 13; i++) {

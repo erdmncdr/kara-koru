@@ -9,6 +9,7 @@ import { sfx, sfxAt } from '../audio/engine.js';
 import { toast } from '../core/helpers.js';
 import { rn } from '../core/util.js';
 import { VMAT, envG, glow, sc } from '../engine/renderer.js';
+import { haritaAg } from '../engine/glbprop.js';
 import { puff, ringFx } from '../engine/vfx.js';
 import { hurtE, spawn } from './enemies.js';
 import { drop, mkChest, spot } from './objects.js';
@@ -148,6 +149,7 @@ export function mkDrums() {
     const m = new THREE.Mesh(envG('kos', () => MAPM.kos($G.BI == 1).g, 1), VMAT);
     m.castShadow = m.receiveShadow = true;
     g.add(m);
+    haritaAg(m); // yeni model (engine/glbprop.js): aynı ağın geometrisi ve malzemesi değişir; vuruş, ölçek oynaması, engel aynı
     const gl = glow(0xe2b04a, 2.2, g, .45);
     gl.position.set(0, 3.1, 0);
     addObs({

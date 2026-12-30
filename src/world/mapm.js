@@ -39,6 +39,10 @@ export function __init_6() {
         return RS / 2147483647;
       },
       rn = (a, b) => a + rr() * (b - a);
+    // yeni modeli olan parça (engine/glbprop.js SIMGE): geometrisi yapının birleşik ağına girmez, yp listesinde ayrı döner. Model inince
+    // onun yerine model çizilir, inmezse bu geometri (world/build.js placeLM). x, y, z: tabanının yapı içindeki yeri; ry: y dönüşü
+    // (modelin önü +z: ortaya bakan yüz, kapı). Rastgele sayı sırası ve c listesi (engel, ödül) değişmez.
+    const yp = (m, g, x, y, z, ry) => ({ m, g, x, y, z, ry });
     // taş blok: yuvarlatılmış kutu, gürültülü, üstü yosunlu
     function blk(w, h, d, base, sd, o = {}) {
       const b = Math.min(w, h, d) * (o.bv || .13),
@@ -241,19 +245,20 @@ export function __init_6() {
       RS = o.seed || 11;
       const S = 0x8c8a84,
         g = [],
-        c = [];
+        c = [],
+        par = [];
       const n = 9;
       for (let i = 0; i < n; i++) {
         const a = i / n * 6.283,
           x = Math.cos(a) * 7.5,
           z = Math.sin(a) * 7.5,
           h = rn(2, 2.9);
-        g.push(tf(tf(stela(h, S, 1), {
+        par.push(yp('h_menhir', tf(tf(stela(h, S, 1), {
           r: [rn(-.06, .06), 0, rn(-.06, .06)]
         }), {
           r: [0, Math.atan2(-x, -z), 0],
           t: [x, 0, z]
-        }));
+        }), x, 0, z, Math.atan2(-x, -z)));
         c.push({
           o: [x, z, .6, h]
         });
@@ -266,7 +271,8 @@ export function __init_6() {
       });
       return {
         g: merge(g),
-        c
+        c,
+        yp: par
       };
     }
     function yurt(sd) {
@@ -301,15 +307,16 @@ export function __init_6() {
     function camp(o) {
       RS = o.seed || 13;
       const g = [],
-        c = [];
+        c = [],
+        par = [];
       [0, 1, 2].forEach(i => {
         const a = i / 3 * 6.283 + .5,
           x = Math.cos(a) * 8.6,
           z = Math.sin(a) * 8.6;
-        g.push(tf(yurt(i), {
+        par.push(yp('h_yurt', tf(yurt(i), {
           r: [0, Math.atan2(-x, -z), 0],
           t: [x, 0, z]
-        }));
+        }), x, 0, z, Math.atan2(-x, -z)));
         c.push({
           o: [x, z, 3.25, 3.5]
         }, {
@@ -342,7 +349,8 @@ export function __init_6() {
       });
       return {
         g: merge(g),
-        c
+        c,
+        yp: par
       };
     }
     function tower(o) {
@@ -447,9 +455,11 @@ export function __init_6() {
       }, {
         fire: [0, 1.2, 4.4, 2]
       });
+      // ağacın tamamı (gövde, kökler, dallar, taç, çaputlar) tek parça: yeni modelde hepsi var
       return {
-        g: merge(g),
-        c
+        g: null,
+        c,
+        yp: [yp('h_ulukayin', merge(g), 0, 0, 0, 0)]
       };
     }
     function wall(o, ds) {
@@ -765,15 +775,19 @@ export function __init_6() {
     function oasis(o) {
       RS = o.seed || 37;
       const g = [],
-        c = [];
+        c = [],
+        par = [];
       for (let i = 0; i < 8; i++) {
         const a = i / 8 * 6.283 + rn(-.2, .2),
           d = o.r * rn(1.05, 1.25),
           x = Math.cos(a) * d,
           z = Math.sin(a) * d;
-        g.push(at(tf(palm(i), {
-          r: [0, rn(0, 6.28), 0]
-        }), x, 0, z));
+        // eski palmiyenin tabanı su düzeyinde (y 0), gövdesi kıyıda toprağın içinden çıkar: modelin tabanı toprağa konur, tepesi aynı yerde
+        const pg = palm(i),
+          ry = rn(0, 6.28);
+        par.push(yp('h_palmiye', at(tf(pg, {
+          r: [0, ry, 0]
+        }), x, 0, z), x, o.H ? Math.max(0, o.H(x, z) - .1) : 0, z, ry));
         c.push({
           o: [x, z, .45, 7],
           yr: 1
@@ -799,19 +813,21 @@ export function __init_6() {
       return {
         g: merge(g),
         c,
-        water: 1
+        water: 1,
+        yp: par
       };
     }
     function obelisk(o) {
       RS = o.seed || 41;
       const g = [],
-        c = [];
+        c = [],
+        par = [];
       for (let i = 0; i < 3; i++) {
         const a = i / 3 * 6.283 + .5,
           x = Math.cos(a) * 5,
           z = Math.sin(a) * 5,
           h = rn(8, 11);
-        g.push(at(loft([{
+        par.push(yp('h_dikilitas', at(loft([{
           y: h + 1.1,
           rx: 0,
           rz: 0,
@@ -848,7 +864,7 @@ export function __init_6() {
         }], (xx, y, zz) => y > h ? hex(0xd8b04a) : (y * 1.3 % 1 + 1) % 1 < .12 && y > 1 ? shade(hex(0x8a5a40), .7) : shade(hex(0xb07a52), .85 + .15 * fbm(xx * 2, y * 2, zz * 2, 2)), {
           seg: 16,
           res: 1
-        }), x, 0, z, [0, a, 0]));
+        }), x, 0, z, [0, a, 0]), x, 0, z, Math.atan2(-x, -z)));
         c.push({
           o: [x, z, 1.2, h]
         });
@@ -857,8 +873,9 @@ export function __init_6() {
         sh: [0, 0]
       });
       return {
-        g: merge(g),
-        c
+        g: null,
+        c,
+        yp: par
       };
     }
     function mesa(o) {
@@ -1507,7 +1524,7 @@ export function __init_6() {
         rad: 6,
         seg: 2
       }), at(wheel(.8, wd2), 1.0, .8, -.95, [Math.PI / 2, 0, 0]), at(wheel(.8, wd2), 1.0, .8, .95, [Math.PI / 2, 0, .3]));
-      g.push(at(cart, 2, .3, -3, [0, .4, .55]));
+      const par = [yp('h_araba', at(cart, 2, .3, -3, [0, .4, .55]), 2, 0, -3, .4)];
       c.push({
         o: [2, -3, 1.9, 2.4]
       });
@@ -1562,7 +1579,8 @@ export function __init_6() {
       });
       return {
         g: merge(g),
-        c
+        c,
+        yp: par
       };
     }
     // agave: dikenli yaprak rozeti
