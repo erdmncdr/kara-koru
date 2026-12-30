@@ -9,7 +9,7 @@ import { rn } from '../core/util.js';
 import { BM, FLMS, cam, glow, mk, sc } from './renderer.js';
 import { TELM } from '../game/creatures.js';
 
-export let VFX, shad, gBl, mBolt, mEB, gEB, gXp, gCoin, gHeart, mGem, mGold, mSilv, mHeal, mFire, mZap, mIce, gRing, gCirc, gIce, FLM, DN, tv;
+export let VFX, shad, gBl, mBolt, mEB, gEB, gPr, gXp, gCoin, gHeart, mGem, mGold, mSilv, mHeal, mFire, mZap, mIce, gRing, gCirc, gIce, FLM, DN, tv;
 
 export function __init_51() {
   // ---- efekt sistemi: kameraya bakan yumuşak parçacıklar, kıvılcım izleri, sekip duran kırıntılar, ışık sütunları
@@ -290,6 +290,9 @@ export function __init_51() {
         }
       }
       for (let i = BM_.length - 1; i >= 0; i--) if (BM_[i].t >= BM_[i].l) BM_.splice(i, 1);
+      segUpd(dt);
+      for (const g of GPS) flatUpd(g, dt);
+      hitB = 0;
     }
     // ışık sütunu
     const tBeam = mkTex(8, 64, x => {
@@ -324,6 +327,327 @@ export function __init_51() {
         o
       });
     }
+    // ---- silah efektleri için üç ek havuz türü (hepsi örnekli, tek çizim; malzeme ADD havuzuyla aynı programı kullanır):
+    //   şerit: iki nokta arasında, kendi ekseni çevresinde kameraya dönen dörtgen (yıldırım, mermi izi, kılıç izi)
+    //   yer çıkartması: yere yatık dörtgen; toplamalı halka ve çatlak, karartan is lekesi
+    // Düşük kalitede (q:0) hiçbiri kullanılmaz: çağıranlar hq() ile sorar.
+    const hq = () => SET.q > 0;
+    let po = 1, hitB = 0;
+    const qmesh = (n, tex, dark) => {
+      const m = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+      if (dark) {
+        // karartma: hedef × (1 − kaynak rengi). Örnek rengi sıfıra indikçe leke iz bırakmadan kaybolur (alfa gerekmez).
+        m.blending = THREE.CustomBlending;
+        m.blendEquation = THREE.AddEquation;
+        m.blendSrc = THREE.ZeroFactor;
+        m.blendDst = THREE.OneMinusSrcColorFactor;
+        m.blendSrcAlpha = THREE.ZeroFactor;
+        m.blendDstAlpha = THREE.OneFactor;
+      }
+      const im = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), m, n);
+      im.frustumCulled = false;
+      for (let i = 0; i < n; i++) im.setColorAt(i, C.setRGB(0, 0, 0));
+      im.count = 0;
+      if (dark) im.renderOrder = -1;
+      sc.add(im);
+      return im;
+    };
+    // enine yumuşak (ortası parlak), boyuna uçları yumuşak şerit dokusu: dar örnek çekirdek, geniş örnek hale olur
+    const tBm = mkTex(32, 64, x => {
+      const g = x.createLinearGradient(0, 0, 32, 0);
+      for (const [o, a] of [[0, 0], [.22, .12], [.4, .55], [.5, 1], [.6, .55], [.78, .12], [1, 0]]) g.addColorStop(o, 'rgba(255,255,255,' + a + ')');
+      x.fillStyle = g;
+      x.fillRect(0, 0, 32, 64);
+      x.globalCompositeOperation = 'destination-in';
+      const h = x.createLinearGradient(0, 0, 0, 64);
+      for (const [o, a] of [[0, 0], [.14, 1], [.86, 1], [1, 0]]) h.addColorStop(o, 'rgba(0,0,0,' + a + ')');
+      x.fillStyle = h;
+      x.fillRect(0, 0, 32, 64);
+    });
+    const SN = 640,
+      SIM = qmesh(SN, tBm),
+      SA = new Float32Array(SN * 6),
+      SW = new Float32Array(SN),
+      SL = new Float32Array(SN),
+      SML = new Float32Array(SN),
+      SC = new Float32Array(SN * 3),
+      ST = new Uint8Array(SN);
+    let sa = 0;
+    // tp 1: iz (ömür boyunca incelir ve doğrusal söner) · 0: ışın (genişlik sabit, hızlı söner)
+    function seg(ax, ay, az, bx, by, bz, w, c, life, br = 1, tp = 1) {
+      if (sa >= SN) return;
+      const i = sa++,
+        j = i * 6,
+        cc = col(c);
+      SA[j] = ax; SA[j + 1] = ay; SA[j + 2] = az; SA[j + 3] = bx; SA[j + 4] = by; SA[j + 5] = bz;
+      SW[i] = w;
+      SL[i] = SML[i] = life;
+      SC[i * 3] = cc[0] * br; SC[i * 3 + 1] = cc[1] * br; SC[i * 3 + 2] = cc[2] * br;
+      ST[i] = tp;
+    }
+    function segUpd(dt) {
+      const cp = cam.position,
+        M = SIM.instanceMatrix.array,
+        CA = SIM.instanceColor.array;
+      let w = 0;
+      for (let i = 0; i < sa; i++) {
+        SL[i] -= dt;
+        if (SL[i] <= 0) continue;
+        if (w != i) {
+          for (let q = 0; q < 6; q++) SA[w * 6 + q] = SA[i * 6 + q];
+          for (let q = 0; q < 3; q++) SC[w * 3 + q] = SC[i * 3 + q];
+          SW[w] = SW[i]; SL[w] = SL[i]; SML[w] = SML[i]; ST[w] = ST[i];
+        }
+        const j = w * 6,
+          t = 1 - SL[w] / SML[w];
+        let dx = SA[j + 3] - SA[j],
+          dy = SA[j + 4] - SA[j + 1],
+          dz = SA[j + 5] - SA[j + 2];
+        const len = Math.hypot(dx, dy, dz) || 1e-4;
+        dx /= len; dy /= len; dz /= len;
+        const mx = (SA[j] + SA[j + 3]) * .5,
+          my = (SA[j + 1] + SA[j + 4]) * .5,
+          mz = (SA[j + 2] + SA[j + 5]) * .5,
+          vx = cp.x - mx, vy = cp.y - my, vz = cp.z - mz;
+        let sx = dy * vz - dz * vy,
+          sy = dz * vx - dx * vz,
+          sz = dx * vy - dy * vx;
+        const sl = Math.hypot(sx, sy, sz) || 1;
+        sx /= sl; sy /= sl; sz /= sl;
+        const ww = SW[w] * (ST[w] ? 1 - t * .8 : 1),
+          ll = len * 1.3 + (ST[w] ? ww * .6 : 0), // parçalar birbirine biner: ek yerinde boşluk kalmaz
+          o = w * 16,
+          f = ST[w] ? 1 - t : (1 - t) * (1 - t);
+        M[o] = sx * ww; M[o + 1] = sy * ww; M[o + 2] = sz * ww; M[o + 3] = 0;
+        M[o + 4] = dx * ll; M[o + 5] = dy * ll; M[o + 6] = dz * ll; M[o + 7] = 0;
+        M[o + 8] = sy * dz - sz * dy; M[o + 9] = sz * dx - sx * dz; M[o + 10] = sx * dy - sy * dx; M[o + 11] = 0;
+        M[o + 12] = mx; M[o + 13] = my; M[o + 14] = mz; M[o + 15] = 1;
+        CA[w * 3] = SC[w * 3] * f; CA[w * 3 + 1] = SC[w * 3 + 1] * f; CA[w * 3 + 2] = SC[w * 3 + 2] * f;
+        w++;
+      }
+      sa = w;
+      SIM.count = w;
+      SIM.instanceMatrix.needsUpdate = true;
+      SIM.instanceColor.needsUpdate = true;
+    }
+    // ---- yer çıkartmaları
+    const tRing = mkTex(128, 128, x => rg(x, 64, 64, 64, [[0, .05], [.5, .07], [.74, .2], [.9, 1], [.96, .5], [1, 0]]));
+    // is lekesi: siyah zemin üstüne açık lekeler (açıklık = karartma miktarı), kenara doğru siyaha iner
+    const tScorch = mkTex(128, 128, x => {
+      let s = 11;
+      const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+      x.fillStyle = '#000';
+      x.fillRect(0, 0, 128, 128);
+      for (let i = 0; i < 26; i++) {
+        const a = r() * 6.283, d = Math.pow(r(), .8) * 40, cx = 64 + Math.cos(a) * d, cy = 64 + Math.sin(a) * d, rr = 10 + r() * 22,
+          g = x.createRadialGradient(cx, cy, 0, cx, cy, rr);
+        g.addColorStop(0, 'rgba(255,255,255,.3)');
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        x.fillStyle = g;
+        x.fillRect(0, 0, 128, 128);
+      }
+      // dışa sıçramış ince çizgiler
+      x.strokeStyle = 'rgba(255,255,255,.35)';
+      for (let i = 0; i < 14; i++) {
+        const a = r() * 6.283, r0 = 26 + r() * 10, r1 = r0 + 8 + r() * 18;
+        x.lineWidth = 1 + r() * 2.5;
+        x.beginPath();
+        x.moveTo(64 + Math.cos(a) * r0, 64 + Math.sin(a) * r0);
+        x.lineTo(64 + Math.cos(a + .08) * r1, 64 + Math.sin(a + .08) * r1);
+        x.stroke();
+      }
+      x.globalCompositeOperation = 'multiply';
+      const m = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+      m.addColorStop(0, '#fff');
+      m.addColorStop(.55, '#ddd');
+      m.addColorStop(.95, '#000');
+      m.addColorStop(1, '#000');
+      x.fillStyle = m;
+      x.fillRect(0, 0, 128, 128);
+    });
+    // çatlak: merkezden dallanan kırık çizgiler (yıldırımın yerde boşalması, buz çatlağı, kor)
+    const tCrack = mkTex(128, 128, x => {
+      let s = 5;
+      const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+      rg(x, 64, 64, 30, [[0, .8], [.5, .25], [1, 0]]);
+      x.lineCap = 'round';
+      const arm = (px, py, a, len, w, dep) => {
+        x.lineWidth = w;
+        x.strokeStyle = 'rgba(255,255,255,' + (.55 + .45 * w / 3.2) + ')';
+        x.beginPath();
+        x.moveTo(px, py);
+        const n = 4;
+        for (let i = 0; i < n; i++) {
+          a += (r() - .5) * .9;
+          px += Math.cos(a) * len / n;
+          py += Math.sin(a) * len / n;
+          x.lineTo(px, py);
+          if (dep < 2 && r() < .45) {
+            x.stroke();
+            const sx = px, sy = py;
+            arm(px, py, a + (r() < .5 ? 1 : -1) * (.5 + r() * .5), len * .45, w * .6, dep + 1);
+            x.lineWidth = w;
+            x.beginPath();
+            x.moveTo(sx, sy);
+          }
+        }
+        x.stroke();
+      };
+      for (let i = 0; i < 8; i++) arm(64, 64, i / 8 * 6.283 + r() * .5, 34 + r() * 20, 3.2, 0);
+      x.globalCompositeOperation = 'destination-in';
+      rg(x, 64, 64, 64, [[0, 1], [.6, 1], [.97, 0], [1, 0]]);
+    });
+    const GPS = [];
+    const gpool = (n, tex, dark) => {
+      const g = { im: qmesh(n, tex, dark), n, a: 0, dark, P: new Float32Array(n * 3), S0: new Float32Array(n), S1: new Float32Array(n), L: new Float32Array(n), ML: new Float32Array(n), C: new Float32Array(n * 3), A: new Float32Array(n), AW: new Float32Array(n) };
+      GPS.push(g);
+      return g;
+    };
+    const GRG = gpool(40, tRing),
+      GCR = gpool(36, tCrack),
+      GSC = gpool(28, tScorch, 1);
+    // s0 → s1: çap; aw: dönüş hızı (rad/sn)
+    function flat(g, x, y, z, s0, s1, c, life, br = 1, aw = 0) {
+      if (g.a >= g.n) return;
+      const i = g.a++,
+        cc = col(c);
+      g.P[i * 3] = x; g.P[i * 3 + 1] = y; g.P[i * 3 + 2] = z;
+      g.S0[i] = s0; g.S1[i] = s1;
+      g.L[i] = g.ML[i] = life;
+      for (let q = 0; q < 3; q++) g.C[i * 3 + q] = cc[q] * br;
+      g.A[i] = Math.random() * 6.283;
+      g.AW[i] = aw;
+    }
+    function flatUpd(g, dt) {
+      const M = g.im.instanceMatrix.array,
+        CA = g.im.instanceColor.array;
+      let w = 0;
+      for (let i = 0; i < g.a; i++) {
+        g.L[i] -= dt;
+        if (g.L[i] <= 0) continue;
+        if (w != i) {
+          for (let q = 0; q < 3; q++) { g.P[w * 3 + q] = g.P[i * 3 + q]; g.C[w * 3 + q] = g.C[i * 3 + q]; }
+          g.S0[w] = g.S0[i]; g.S1[w] = g.S1[i]; g.L[w] = g.L[i]; g.ML[w] = g.ML[i]; g.A[w] = g.A[i]; g.AW[w] = g.AW[i];
+        }
+        const t = 1 - g.L[w] / g.ML[w],
+          k = 1 - (1 - t) * (1 - t), // hızlı açılır, yavaşlar
+          s = g.S0[w] + (g.S1[w] - g.S0[w]) * k,
+          a = g.A[w] += g.AW[w] * dt,
+          cs = Math.cos(a) * s,
+          sn = Math.sin(a) * s,
+          o = w * 16,
+          f = g.dark ? (t < .06 ? t / .06 : 1 - (t - .06) / .94) : (1 - t) * (1 - t * .5);
+        M[o] = cs; M[o + 1] = 0; M[o + 2] = sn; M[o + 3] = 0;
+        M[o + 4] = sn; M[o + 5] = 0; M[o + 6] = -cs; M[o + 7] = 0;
+        M[o + 8] = 0; M[o + 9] = 1; M[o + 10] = 0; M[o + 11] = 0;
+        M[o + 12] = g.P[w * 3]; M[o + 13] = g.P[w * 3 + 1]; M[o + 14] = g.P[w * 3 + 2]; M[o + 15] = 1;
+        CA[w * 3] = g.C[w * 3] * f; CA[w * 3 + 1] = g.C[w * 3 + 1] * f; CA[w * 3 + 2] = g.C[w * 3 + 2] * f;
+        w++;
+      }
+      g.a = w;
+      g.im.count = w;
+      g.im.instanceMatrix.needsUpdate = true;
+      g.im.instanceColor.needsUpdate = true;
+    }
+    // ---- hale ve gölcük dokuları (silah başına tek kalıcı ağ; renk malzemeden gelir)
+    // Kor Halkası / Ayaz: içe doğru sönen dolgu, parlak kenar çizgisi, dışında koyu ince çizgi (açık zeminde de okunur)
+    const tHalo = mkTex(256, 256, x => {
+      const g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+      for (const [o, c] of [[0, '255,255,255,0'], [.3, '255,255,255,.03'], [.7, '255,255,255,.1'], [.86, '255,255,255,.3'], [.9, '255,255,255,1'], [.925, '255,255,255,1'], [.94, '40,20,10,.55'], [.975, '40,20,10,.3'], [1, '40,20,10,0']]) g.addColorStop(o, 'rgba(' + c + ')');
+      x.fillStyle = g;
+      x.fillRect(0, 0, 256, 256);
+    });
+    // rün kuşağı: on iki damga ve aralarında noktalar; altlarında koyu gölge
+    const tRune = mkTex(256, 256, x => {
+      const GL = [
+        [[0, -1, 0, 1], [0, -1, .6, -.3], [0, 0, .6, .7]],
+        [[-.5, -1, -.5, 1], [.5, -1, .5, 1], [-.5, -.2, .5, .2]],
+        [[0, -1, 0, 1], [-.6, -.4, 0, -1], [.6, -.4, 0, -1]],
+        [[-.5, -1, .5, 1], [.5, -1, -.5, 1]],
+        [[0, -1, 0, 1], [0, -.2, .6, -.8], [0, .3, .6, .9]],
+        [[-.5, 1, 0, -1], [0, -1, .5, 1], [-.25, .1, .25, .1]]
+      ];
+      x.lineCap = 'round';
+      x.translate(128, 128);
+      for (const dx of [2, 0]) {
+        const lw = dx ? 6 : 3.2;
+        x.strokeStyle = x.fillStyle = dx ? 'rgba(30,14,6,.6)' : 'rgba(255,255,255,1)';
+        for (let i = 0; i < 12; i++) {
+          x.save();
+          x.rotate(i / 12 * 6.283);
+          x.translate(dx, -96 + dx);
+          x.lineWidth = lw;
+          for (const [a, b, c, d] of GL[i % 6]) {
+            x.beginPath();
+            x.moveTo(a * 9, b * 9);
+            x.lineTo(c * 9, d * 9);
+            x.stroke();
+          }
+          x.restore();
+          x.save();
+          x.rotate((i + .5) / 12 * 6.283);
+          x.beginPath();
+          x.arc(dx, -96 + dx, lw * .55, 0, 6.283);
+          x.fill();
+          x.restore();
+        }
+        x.lineWidth = lw * .45;
+        x.beginPath();
+        x.arc(dx, dx, 80, 0, 6.283);
+        x.stroke();
+      }
+    });
+    // zehir / kor gölcüğü: ortası hafif, kenara doğru koyulaşan dolgu, kabarcık halkaları, yumuşak kenar
+    const tPool = mkTex(128, 128, x => {
+      let s = 23;
+      const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+      rg(x, 64, 64, 64, [[0, .55], [.55, .7], [.8, 1], [.9, .9], [1, 0]]);
+      for (let i = 0; i < 16; i++) {
+        const a = r() * 6.283, d = r() * 44, rr = 2.5 + r() * 6;
+        x.globalCompositeOperation = 'destination-out';
+        x.fillStyle = 'rgba(0,0,0,.45)';
+        x.beginPath();
+        x.arc(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, rr, 0, 6.283);
+        x.fill();
+        x.globalCompositeOperation = 'source-over';
+        x.strokeStyle = 'rgba(255,255,255,.9)';
+        x.lineWidth = 1.3;
+        x.beginPath();
+        x.arc(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, rr, 0, 6.283);
+        x.stroke();
+      }
+    });
+    // hortum hunisi: yatayda döşenebilen eğik rüzgâr çizgileri; alt ve üst kenarda söner
+    const tTor = mkTex(128, 128, x => {
+      let s = 41;
+      const r = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+      x.fillStyle = 'rgba(255,255,255,.16)';
+      x.fillRect(0, 0, 128, 128);
+      x.lineCap = 'round';
+      for (let i = 0; i < 26; i++) {
+        const x0 = r() * 128, y0 = r() * 128, len = 30 + r() * 60, w = 1.5 + r() * 5, a = .25 + r() * .55;
+        x.strokeStyle = 'rgba(255,255,255,' + a.toFixed(2) + ')';
+        x.lineWidth = w;
+        for (const ox of [-128, 0, 128]) {
+          x.beginPath();
+          x.moveTo(x0 + ox, y0);
+          x.quadraticCurveTo(x0 + ox + len * .5, y0 - len * .12, x0 + ox + len, y0 - len * .38);
+          x.stroke();
+        }
+      }
+      x.globalCompositeOperation = 'destination-in';
+      const g = x.createLinearGradient(0, 0, 0, 128);
+      for (const [o, a] of [[0, 0], [.22, .75], [.8, 1], [.94, .5], [1, 0]]) g.addColorStop(o, 'rgba(0,0,0,' + a + ')');
+      x.fillStyle = g;
+      x.fillRect(0, 0, 128, 128);
+    });
+    if (tTor) {
+      tTor.wrapS = THREE.RepeatWrapping;
+      tTor.repeat.x = 2;
+    }
+    // yere yatık, 2×2 birimlik dörtgen (ölçek = yarıçap); kendi Y ekseninde döndürülür
+    const gFlat = new THREE.PlaneGeometry(2, 2);
+    gFlat.rotateX(-Math.PI / 2);
     const BLD = [0x4a5a2a, 0x5a1a24, 0xff7a2a, 0x6a1a10, 0xe8e0c8, 0x3a2a1e],
       BLD2 = [0x23301a, 0x2a0a10, 0x4a4440, 0x2a0805, 0xb8b098, 0x1a120c];
     const api = {
@@ -337,11 +661,59 @@ export function __init_51() {
           b.m.material.dispose();
         }
         BM_.length = 0;
+        sa = 0;
+        SIM.count = 0;
+        for (const g of GPS) g.a = g.im.count = 0;
       },
       upd,
       emit,
       setOp(k) {
         for (const p of [ADD, SPK, STR, ALP, DEB]) { const m = p && p.im ? p.im : p; if (m && m.material) m.material.opacity = (m.op0 == null ? 1 : m.op0) * k; }
+        po = k == null ? 1 : k;
+        SIM.material.opacity = GRG.im.material.opacity = GCR.im.material.opacity = po;
+      },
+      hq,
+      seg,
+      tHalo,
+      tRune,
+      tPool,
+      tTor,
+      gFlat,
+      // kırık çizgili yıldırım / hüzme: beyaz sıcak çekirdek + renkli geniş hale; fork: ana koldan ince yan dallar
+      bolt(ax, ay, az, bx, by, bz, n, w, c = 0x7a8cff, fork = 0) {
+        const q = hq();
+        let px = ax, py = ay, pz = az;
+        for (let i = 1; i <= n; i++) {
+          const f = i / n,
+            j = i < n ? 1 : 0,
+            x = ax + (bx - ax) * f + rn(-.9, .9) * j,
+            y = ay + (by - ay) * f + rn(-.5, .5) * j,
+            z = az + (bz - az) * f + rn(-.9, .9) * j;
+          seg(px, py, pz, x, y, z, q ? w : w * 1.4, 0xf2f4ff, .26, 1, 0);
+          if (q) {
+            seg(px, py, pz, x, y, z, w * 6, c, .22, .5, 0);
+            if (fork && j && Math.random() < .5) {
+              const fx = x + rn(-2.6, 2.6), fy = y - rn(1, 2.6), fz = z + rn(-2.6, 2.6),
+                hx2 = (x + fx) / 2 + rn(-.5, .5), hy2 = (y + fy) / 2 + rn(-.3, .3), hz2 = (z + fz) / 2 + rn(-.5, .5);
+              seg(x, y, z, hx2, hy2, hz2, w * .45, 0xe6eaff, .18, .9, 0);
+              seg(hx2, hy2, hz2, fx, fy, fz, w * .3, 0xe6eaff, .18, .8, 0);
+              seg(x, y, z, fx, fy, fz, w * 2.4, c, .16, .3, 0);
+            }
+          }
+          px = x; py = y; pz = z;
+        }
+      },
+      // yerde açılan toplamalı halka (r0 → r1 yarıçap)
+      gring(x, y, z, c, r0, r1, life = .25, br = .8) {
+        if (hq()) flat(GRG, x, y, z, r0 * 2, r1 * 2, c, life, br);
+      },
+      // yerde parlayıp sönen çatlak (yıldırım, buz, kor)
+      crack(x, y, z, r, c, life = .5, br = .9) {
+        if (hq()) flat(GCR, x, y, z, r * 1.5, r * 2, c, life, br);
+      },
+      // yerde yavaşça kaybolan is lekesi; k: koyuluk (0–1)
+      scorch(x, y, z, r, life = 2.5, k = .6) {
+        if (hq()) flat(GSC, x, y, z, r * 1.7, r * 2, 0xffffff, life, k * po);
       },
       ADD,
       SPK,
@@ -422,6 +794,19 @@ export function __init_51() {
           c: c || 0xffe0a8,
           br: cr ? .75 : .5
         });
+        // vuruş parlaması: 2–3 kare büyüyüp sönen yıldız. Kare başına en çok 5: kalabalıkta beyaz perdeye dönmesin.
+        if (hq() && hitB < 5) {
+          hitB++;
+          emit(STR, x, y, z, {
+            n: 1,
+            sp: [0, 0],
+            life: [.08, .11],
+            s: cr ? [.9, 1.1] : [.5, .65],
+            s1: 1.9,
+            c: c || 0xfff0d0,
+            br: cr ? .8 : .5
+          });
+        }
         if (t != null) emit(ALP, x, y, z, {
           n: 3,
           sp: [2, 5],
@@ -546,7 +931,13 @@ export function __init_51() {
           gy: y - .6
         });
       },
-      zap(x, y, z) {
+      // gy verilirse (hedef yerdeyse) yerde halka, çatlak ve is lekesi de bırakır
+      zap(x, y, z, gy) {
+        if (gy != null && hq()) {
+          flat(GRG, x, gy + .09, z, 1.2, 6.4, 0x98a4ff, .24, .7);
+          flat(GCR, x, gy + .08, z, 2.6, 3.6, 0xc9d2ff, .5, .9);
+          flat(GSC, x, gy + .07, z, 2.4, 2.8, 0xffffff, 2.6, .5 * po);
+        }
         emit(ADD, x, y, z, {
           n: 1,
           sp: [0, 0],
@@ -810,6 +1201,24 @@ function ebGeos() {
   const h = shotGeo(parts, C3(0x1a0632), .07);
   return { n, i, h };
 }
+// Oyuncu mermisi gövdeleri: yerel Z boyunca dönel, beyaz ve sahte gölgeli (renk malzemeden gelir); hepsi ortak, atış başına geometri kurulmaz.
+// dia: sivri uçlu genel uzun mermi · ndl: ince iz mermisi (tüfek, keskin nişancı) · dag: kabzalı hançer · bone: iki başlı kemik · rkt: roket
+function prGeos() {
+  const w = [1, 1, 1], d = [.72, .72, .76],
+    g = (pr, n, M) => {
+      const T = triGeo();
+      lathe(T, pr, n, M, 1);
+      return T.geo();
+    },
+    flat = new THREE.Matrix4().makeScale(1, .4, 1);
+  return {
+    dia: g([[-.75, 0, d], [-.25, .12, w], [.3, .1, w], [.75, 0, w]], 4),
+    ndl: g([[-1, 0, d], [-.5, .055, w], [.55, .065, w], [1, 0, w]], 4),
+    dag: g([[-.72, 0, d], [-.6, .07, d], [-.34, .07, d], [-.32, .24, w], [-.24, .24, w], [-.22, .12, w], [.25, .11, w], [.85, 0, w]], 4, flat),
+    bone: g([[-.66, 0, w], [-.6, .15, w], [-.47, .16, w], [-.38, .075, d], [.38, .075, d], [.47, .16, w], [.6, .15, w], [.66, 0, w]], 6),
+    rkt: g([[-.62, 0, d], [-.62, .15, d], [-.46, .08, d], [-.4, .12, w], [.34, .12, w], [.72, 0, w]], 6)
+  };
+}
 // tür → parıltı (renk, boyut) ve iz parçacığı (sabit nesneler: kare başına bellek ayrılmaz)
 const EBS = {
   n: { g: 0xff5a1e, gs: 1.7, tr: { n: 1, dir: [0, 0, 1], cone: .05, sp: [2.5, 4], life: [.18, .26], s: [.75, .95], s1: .45, c: 0xff7a2a, c1: 0x7a0c00 } },
@@ -952,6 +1361,7 @@ export function __init_52() {
   // düşman atışları: renk köşelerde, tek ışıksız malzeme
   mEB = new THREE.MeshBasicMaterial({ vertexColors: true });
   gEB = ebGeos();
+  gPr = prGeos();
   gXp = crystalGeo();
   gCoin = coinGeo();
   gHeart = heartGeo();

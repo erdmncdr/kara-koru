@@ -90,6 +90,25 @@ export function slUpd(dt) {
         da = Math.atan2(Math.sin(da), Math.cos(da));
         if (Math.abs(da) < (s.arc || 1.3) || d < e.r + .8) hurtE(e, s.d, 0, s.o || null);
       }
+      if (VFX.hq()) {
+        // savuruşun dış kenarında, savuruş yönünde art arda sönen ince parlak şerit (+ geniş soluk hale); renk silaha göre
+        const wk = s.o && s.o.w,
+          c0 = wk == 'katana' ? 0xeaf2ff : wk == 'scythe' ? 0xe6d2ff : wk == 'corrupt' ? 0xffc8b8 : 0xfff4d8,
+          c1 = wk == 'katana' ? 0x7fa8ff : wk == 'scythe' ? 0xa060ff : wk == 'corrupt' ? 0xff3a2a : 0xffb050,
+          A = Math.min(s.arc || 1.25, 1.25), N = 7, rr = s.R * .97, y = $G.P.y - .12;
+        m.material.color.set(wk == 'katana' ? 0xc8dcff : wk == 'scythe' ? 0xd8b8ff : wk == 'corrupt' ? 0xff9a8a : 0xffffff);
+        let ox = 0, oz = 0;
+        for (let i = 0; i <= N; i++) {
+          const aa = s.a + (i / N * 2 - 1) * A * s.sg,
+            x = $G.P.x + Math.sin(aa) * rr, z = $G.P.z + Math.cos(aa) * rr;
+          if (i) {
+            const l = .1 + .12 * i / N;
+            VFX.seg(ox, y, oz, x, y, z, .3, c0, l, .75);
+            VFX.seg(ox, y, oz, x, y, z, 1.1, c1, l, .28);
+          }
+          ox = x; oz = z;
+        }
+      }
       for (let i = 0; i < 4; i++) {
         const aa = s.a + (i / 3 - .5) * (s.arc ? s.arc * 1.8 : 2.3),
           rr = s.R * .86;

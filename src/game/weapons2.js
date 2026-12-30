@@ -11,15 +11,15 @@ import { sfx, sfxAt } from '../audio/engine.js';
 import { kill, toast } from '../core/helpers.js';
 import { SET } from '../core/settings.js';
 import { rn } from '../core/util.js';
-import { BM, BMc, glow, mk, sc, sp } from '../engine/renderer.js';
-import { VFX, gCirc, gRing, puff, ringFx } from '../engine/vfx.js';
+import { BM, BMc, gB, glow, mk, sc, sp } from '../engine/renderer.js';
+import { VFX, gCirc, gPr, gRing, puff, ringFx } from '../engine/vfx.js';
 import { inc } from '../data/content.js';
 import { hurtE, killE } from './enemies.js';
 import { atkG } from './hero-anim.js';
 import { calc } from './stats.js';
 import { addStatus } from './status.js';
 import { mkSlash } from './weapon-fx.js';
-import { bolt3, near, tgt, tgts, trailDrop } from './weapons.js';
+import { bolt3, burnMark, near, ring2, tgt, tgts, trailDrop } from './weapons.js';
 import { groundAt, los, solidAt } from '../world/terrain.js';
 
 // Cellat Palası'nın boss ve ara bossta infaz tutma şansı (mermi başına)
@@ -32,26 +32,45 @@ function pm(c) {
   return MATS[c] || (MATS[c] = BM(c));
 }
 
-// Genel mermi. o: { c renk, sz boyut, long uzun mermi }
+const MATV = {};
+// köşe renkli (sahte gölgeli) gövdeler için renge göre ortak malzeme
+function pmv(c) {
+  return MATV[c] || (MATV[c] = new THREE.MeshBasicMaterial({ color: c, vertexColors: true }));
+}
+
+// Genel mermi. o: { c renk, sz boyut, long uçuş yönüne döner, g gövde (gPr anahtarı ya da 'cube'), spin takla atar,
+//   tr [genişlik, ömür, parlaklık] şerit izi, core izde beyaz çekirdek }
 export function mkProj(x, y, z, o, b) {
   const g = new THREE.Group(),
     s = o.sz || 1;
-  if (o.long) {
-    const m = mk(new THREE.BoxGeometry(.16, .16, 1.3), pm(o.c), 0, 0, 0, g);
-    m.scale.setScalar(s);
-    m.geometry.userData.own = 1;
-  } else sp(pm(o.c), .3 * s, 0, 0, 0, g);
+  if (o.g == 'cube') mk(gB, pm(o.c), 0, 0, 0, g).scale.setScalar(.34 * s);
+  else if (o.g || o.long) mk(gPr[o.g || 'dia'], pmv(o.c), 0, 0, 0, g).scale.setScalar(s * (o.gs || 1));
+  else sp(pm(o.c), .3 * s, 0, 0, 0, g);
   glow(o.c, 1.6 * s, g, .65);
   g.position.set(x, y, z);
+  if (o.long || o.spin) g.lookAt(x + b.vx, y + b.vy, z + b.vz);
   sc.add(g);
   b.m = g;
   b.hit = b.hit || new Set();
   b.r = b.r || .7 * s;
   b.c = o.c;
+  b.long = o.long;
+  b.spin = o.spin;
+  b.tr = o.tr || [.34 * s, .13, .55];
+  b.core = o.core;
   if ($G.P.C.bounce > 0 && !b.zone) b.bnc = (b.bnc || 0) + Math.round($G.P.C.bounce); // 'Sekme' statı
   $G.B2.push(b);
   inc('shots');
   return b;
+}
+
+// namlu parlaması (tüfek, keskin nişancı, saçma): atış başına bir kez
+function muzzle(d, c) {
+  if (!VFX.hq()) return;
+  const P = $G.P, x = P.x + d[0] * .9, y = P.y + .6 + d[1] * .9, z = P.z + d[2] * .9;
+  VFX.emit(VFX.ADD, x, y, z, { n: 1, sp: [0, 0], life: [.06, .08], s: [1.2, 1.4], s1: .4, c, br: .6 });
+  VFX.emit(VFX.STR, x, y, z, { n: 1, sp: [0, 0], life: [.07, .09], s: [.9, 1.1], s1: 1.6, c: 0xfff4d8, br: .8 });
+  VFX.emit(VFX.SPK, x, y, z, { n: 3, sp: [8, 16], dir: d, cone: .35, life: [.08, .16], s: [.3, .45], s1: .2, c, br: 1.2, d: 4 });
 }
 
 function dirTo(t) {
@@ -112,7 +131,7 @@ export function fire2(w, s, C, dm, dt, vm) {
   }
   if (k == 'korizi') {
     if (trailDrop(w, 2.2 * sz)) {
-      const o = mk(gCirc, new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: .35 }), P.x, groundAt(P.x, P.z, P.y - 1) + .15, P.z);
+      const o = mk(gCirc, new THREE.MeshBasicMaterial({ color: 0xff7a2a, map: VFX.tPool, transparent: true, opacity: .35 }), P.x, groundAt(P.x, P.z, P.y - 1) + .15, P.z);
       o.rotation.x = -Math.PI / 2;
       o.scale.setScalar(2.2 * sz);
       $G.PZ.push({ m: o, l: s.dur * C.dur, t: 0, d: s.dmg * dm, el: 'fire', burn: 1, w: k, tr: 1, c: 0xff9a3a });
@@ -165,12 +184,15 @@ export function fire2(w, s, C, dm, dt, vm) {
           calc();
         }
       }
-      mkProj(P.x, P.y + .6, P.z, { c: k == 'bone' ? 0xe8e0c8 : k == 'rifle' ? 0xffd27a : k == 'dexe' ? 0xc8d0e0 : k == 'blood' ? 0xc4302b : k == 'dagger' ? 0xa8e0ff : 0xf0e6c0, sz: k == 'rifle' ? .55 : .8, long: k == 'dexe' || k == 'dagger' }, {
+      mkProj(P.x, P.y + .6, P.z, { c: k == 'bone' ? 0xe8e0c8 : k == 'rifle' ? 0xffd27a : k == 'dexe' ? 0xc8d0e0 : k == 'blood' ? 0xc4302b : k == 'dagger' ? 0xa8e0ff : 0xf0e6c0, sz: k == 'rifle' ? .55 : .8, long: k == 'dexe' || k == 'dagger' || k == 'rifle',
+        g: k == 'bone' ? 'bone' : k == 'rifle' ? 'ndl' : k == 'dagger' ? 'dag' : k == 'dice' ? 'cube' : null, gs: k == 'bone' ? 1.45 : k == 'dagger' ? 1.3 : 1, spin: k == 'bone' || k == 'dice',
+        tr: k == 'rifle' ? [.22, .16, .7] : k == 'dagger' ? [.4, .18, .65] : k == 'bone' ? [.4, .16, .55] : null, core: k == 'rifle' || k == 'dagger' }, {
         vx: d[0] * v, vy: d[1] * v, vz: d[2] * v, l: (rng + 10) / v, d: dmg, prc: s.prc || 0, bnc: s.bnc || 0,
         home: k == 'dagger' ? t : null, exec: k == 'dexe' ? .12 : 0, bm: k == 'blood' ? 1 : 0, el: k == 'dagger' ? 'zap' : null,
         kb: (s.kb || 1) * C.kb, o: wopt(w, s)
       });
     }
+    if (k == 'rifle') muzzle(dirTo(ts[0]), 0xffc060);
     sfx(k == 'rifle' ? 'shoot' : k == 'dagger' ? 'swish' : 'throw');
     atkG();
     return;
@@ -183,7 +205,7 @@ export function fire2(w, s, C, dm, dt, vm) {
       const t = ts[i % ts.length],
         d = rotY(dirTo(t), (i - (n - 1) / 2) * .3),
         v = 22 * ps;
-      mkProj(P.x, P.y + .8, P.z, { c: 0xffb04a, sz: .9, long: 1 }, { vx: d[0] * v, vy: d[1] * v + 3, vz: d[2] * v, l: 2.4, d: s.dmg * dm, home: t, turn: 3.5, boomR: 3.5 * sz, kb: (s.kb || 1) * C.kb, smoke: 1, o: wopt(w, s) });
+      mkProj(P.x, P.y + .8, P.z, { c: 0xffb04a, sz: .9, long: 1, g: 'rkt', gs: 1.2, tr: [.7, .2, .5] }, { vx: d[0] * v, vy: d[1] * v + 3, vz: d[2] * v, l: 2.4, d: s.dmg * dm, home: t, turn: 3.5, boomR: 3.5 * sz, kb: (s.kb || 1) * C.kb, smoke: 1, o: wopt(w, s) });
     }
     sfx('throw');
     atkG();
@@ -213,8 +235,9 @@ export function fire2(w, s, C, dm, dt, vm) {
       const t = ts[ts.length - 1 - (i % ts.length)];
       let d = dirTo(t);
       if (i >= ts.length) d = rotY(d, (i % 2 ? 1 : -1) * .06 * Math.ceil(i / 2));
-      mkProj(P.x, P.y + .6, P.z, { c: 0xfff0c0, sz: .6, long: 1 }, { vx: d[0] * v, vy: d[1] * v, vz: d[2] * v, l: 52 / v, d: s.dmg * dm, prc: s.prc || 0, kb: (s.kb || 1) * C.kb, o: wopt(w, s) });
+      mkProj(P.x, P.y + .6, P.z, { c: 0xfff0c0, sz: .6, long: 1, g: 'ndl', gs: 1.5, tr: [.34, .3, .6], core: 1 }, { vx: d[0] * v, vy: d[1] * v, vz: d[2] * v, l: 52 / v, d: s.dmg * dm, prc: s.prc || 0, kb: (s.kb || 1) * C.kb, o: wopt(w, s) });
     }
+    muzzle(dirTo(ts[ts.length - 1]), 0xffe2a0);
     sfx('shoot');
     atkG();
     return;
@@ -227,8 +250,9 @@ export function fire2(w, s, C, dm, dt, vm) {
     for (let i = 0; i < n; i++) {
       const d = rotY(base, (i - (n - 1) / 2) * .16 + rn(-.05, .05)),
         v = 42 * ps;
-      mkProj(P.x, P.y + .6, P.z, { c: 0xffc26a, sz: .5 }, { vx: d[0] * v, vy: d[1] * v, vz: d[2] * v, l: 14 / v, d: s.dmg * dm, decay: 1, prc: s.prc || 0, kb: (s.kb || 1) * C.kb, o: wopt(w, s) });
+      mkProj(P.x, P.y + .6, P.z, { c: 0xffc26a, sz: .5, tr: [.2, .1, .6] }, { vx: d[0] * v, vy: d[1] * v, vz: d[2] * v, l: 14 / v, d: s.dmg * dm, decay: 1, prc: s.prc || 0, kb: (s.kb || 1) * C.kb, o: wopt(w, s) });
     }
+    muzzle(base, 0xffb050);
     sfx('shoot');
     atkG();
     return;
@@ -244,7 +268,7 @@ export function fire2(w, s, C, dm, dt, vm) {
         dz = q.z - P.z,
         L = Math.hypot(dx, dz) || 1,
         fl = .8;
-      mkProj(P.x, P.y + .8, P.z, { c: 0x8fe06a, sz: .8 }, { vx: dx / fl, vy: 7 + (q.y - P.y) / fl, vz: dz / fl, l: 3, d: s.dmg * dm, grav: 1, zone: { R: 2.6 * sz, l: s.dur * C.dur, poi: 1, c: 0x7fae4a }, o: wopt(w, s) });
+      mkProj(P.x, P.y + .8, P.z, { c: 0x8fe06a, sz: .8, tr: [.4, .2, .4] }, { vx: dx / fl, vy: 7 + (q.y - P.y) / fl, vz: dz / fl, l: 3, d: s.dmg * dm, grav: 1, zone: { R: 2.6 * sz, l: s.dur * C.dur, poi: 1, c: 0x7fae4a }, o: wopt(w, s) });
     }
     sfx('throw');
     atkG();
@@ -255,10 +279,22 @@ export function fire2(w, s, C, dm, dt, vm) {
       base = t ? dirTo(t) : facing();
     if (!t) return;
     w.t = s.cd / C.aspd;
-    if (!gTorW) gTorW = new THREE.CylinderGeometry(1.2, .25, 4.5, 12, 3, true);
+    if (!gTorW) {
+      // huni: iki yüzü de üçgenlenmiş (ters sarımlı kopya) açık silindir; tek yüzlü malzemeyle içi de görünür, yeni shader gerekmez
+      gTorW = new THREE.CylinderGeometry(1.25, .22, 4.5, 16, 4, true);
+      const ix = Array.from(gTorW.index.array);
+      for (let i = 0, n = ix.length; i < n; i += 3) ix.push(ix[i], ix[i + 2], ix[i + 1]);
+      gTorW.setIndex(ix);
+      // düz koni yerine yukarı doğru açılan huni
+      const pa = gTorW.attributes.position;
+      for (let i = 0; i < pa.count; i++) {
+        const h = pa.getY(i) / 4.5 + .5, k = (.22 + 1.03 * Math.pow(h, 1.7)) / (.22 + 1.03 * h);
+        pa.setXYZ(i, pa.getX(i) * k, pa.getY(i), pa.getZ(i) * k);
+      }
+    }
     for (let i = 0; i < n; i++) {
       const d = rotY(base, (i - (n - 1) / 2) * .5),
-        m = mk(gTorW, new THREE.MeshBasicMaterial({ color: 0xcfe0e8, transparent: true, opacity: 0, side: 2, depthWrite: false }), P.x, P.y + 1.2, P.z);
+        m = mk(gTorW, new THREE.MeshBasicMaterial({ color: 0xdce8ee, map: VFX.tTor, transparent: true, opacity: 0, depthWrite: false }), P.x, P.y + 1.2, P.z);
       m.scale.setScalar(sz);
       $G.ZN2.push({ m, x: P.x, z: P.z, l: s.dur * C.dur, t: 0, ft: 0, R: 2.2 * sz, d: s.dmg * dm, kb: (s.kb || 1) * C.kb, mv: [d[0], d[2]], spd: 9, tor: 1, w: k });
     }
@@ -363,7 +399,7 @@ export function fire2(w, s, C, dm, dt, vm) {
     // Alp Kılıcı: savuruşla birlikte kesik mermisi
     if (k == 'hero') {
       const v = 26 * ps;
-      mkProj(P.x, P.y + .6, P.z, { c: 0xfff2c8, sz: 1.3, long: 1 }, { vx: Math.sin(base) * v, vy: 0, vz: Math.cos(base) * v, l: 16 / v, d: d * .7, prc: 2, r: 1.3 * sz, kb: (s.kb || 1) * C.kb, o: wopt(w, s) });
+      mkProj(P.x, P.y + .6, P.z, { c: 0xfff2c8, sz: 1.3, long: 1, tr: [.9, .16, .45] }, { vx: Math.sin(base) * v, vy: 0, vz: Math.cos(base) * v, l: 16 / v, d: d * .7, prc: 2, r: 1.3 * sz, kb: (s.kb || 1) * C.kb, o: wopt(w, s) });
     }
     sfx('swish');
     atkG();
@@ -390,7 +426,8 @@ export function aegisHit(src) {
 }
 
 export function w2Upd(dt) {
-  const P = $G.P;
+  const P = $G.P,
+    hq = VFX.hq();
   for (const b of $G.B2) {
     const q = b.m.position;
     b.l -= dt;
@@ -406,11 +443,17 @@ export function w2Upd(dt) {
     } else if (b.home) b.home = null;
     if (b.grav) b.vy -= 22 * dt;
     const spd = Math.hypot(b.vx, b.vy, b.vz),
-      ns = Math.max(1, Math.ceil(spd * dt / .9));
+      ns = Math.max(1, Math.ceil(spd * dt / .9)),
+      px = q.x, py = q.y, pz = q.z;
     if (b.smoke && Math.random() < .35) VFX.emit(VFX.ALP, q.x, q.y, q.z, { n: 1, sp: [0, .4], life: [.3, .6], s: [.3, .5], s1: 1.6, c: 0x5a5048 });
-    else if (Math.random() < .6) VFX.trail(q.x, q.y, q.z, b.c, .45, .16);
+    else if (!hq && Math.random() < .6) VFX.trail(q.x, q.y, q.z, b.c, .45, .16);
+    if (hq) {
+      if (b.smoke) VFX.emit(VFX.ADD, q.x, q.y, q.z, { n: 1, sp: [0, 1], life: [.14, .22], s: [.5, .7], s1: .2, c: 0xffc050, c1: 0x8a1404 }); // roket alevi
+      else if (b.el == 'zap' && Math.random() < .35) VFX.emit(VFX.SPK, q.x, q.y, q.z, { n: 1, sp: [3, 7], life: [.1, .18], s: [.25, .4], s1: .2, c: 0xcfe2ff, br: 1.3, d: 3 });
+    }
     if (b.decay) b.d *= Math.exp(-dt * 2.2);
     if (b.long) b.m.lookAt(q.x + b.vx, q.y + b.vy, q.z + b.vz);
+    else if (b.spin) b.m.rotateX(dt * 15);
     for (let k = 0; k < ns && b.l > 0; k++) {
       q.x += b.vx * dt / ns;
       q.y += b.vy * dt / ns;
@@ -485,6 +528,11 @@ export function w2Upd(dt) {
         if (!b.boomR && !b.grav) puff(q.x, q.y, q.z, 0x8a8070, 4);
       }
     }
+    if (hq) {
+      // şerit iz: bu karede alınan yol boyunca, incelerek sönen parça (+ istenirse beyaz çekirdek)
+      VFX.seg(px, py, pz, q.x, q.y, q.z, b.tr[0], b.c, b.tr[1], b.tr[2]);
+      if (b.core) VFX.seg(px, py, pz, q.x, q.y, q.z, b.tr[0] * .38, 0xffffff, b.tr[1] * .6, .85);
+    }
     if (b.l <= 0) {
       if (b.boomR) {
         for (const e of $G.E) {
@@ -492,13 +540,14 @@ export function w2Upd(dt) {
           if (!e.dead && Math.hypot(p.x - q.x, p.z - q.z) < b.boomR + e.r) hurtE(e, b.d, 0, { ...b.o, kb: b.kb });
         }
         VFX.boom(q.x, q.y, q.z, b.boomR);
-        ringFx(q.x, q.y - .5, q.z, 0xffa040, b.boomR, 30);
+        ring2(q.x, q.y - .5, q.z, 0xffa040, b.boomR, 30);
+        burnMark(q.x, q.y, q.z, b.boomR);
         sfxAt('boom', q.x, q.z);
         $G.shk = Math.max($G.shk, .15);
       }
       if (b.zone) {
         const y = groundAt(q.x, q.z, q.y) + .15,
-          o = mk(gCirc, new THREE.MeshBasicMaterial({ color: b.zone.c, transparent: true, opacity: .35 }), q.x, y, q.z);
+          o = mk(gCirc, new THREE.MeshBasicMaterial({ color: b.zone.c, map: VFX.tPool, transparent: true, opacity: .35 }), q.x, y, q.z);
         o.rotation.x = -Math.PI / 2;
         o.scale.setScalar(b.zone.R);
         $G.PZ.push({ m: o, l: b.zone.l, t: 0, d: b.d, el: 'poison', poi: b.zone.poi, w: b.o && b.o.w, c: 0x9fd05a });
@@ -520,9 +569,21 @@ export function w2Upd(dt) {
       z.m.rotation.y += dt * 9;
       // Doğuş ve bitiş kısa solar; çoklu hortumlarda saydamlık korunur.
       z.ft += dt;
-      z.m.material.opacity = .14 / Math.sqrt(torN) * Math.max(0, Math.min(1, z.ft / .12, z.l / .22));
+      z.m.material.opacity = .6 / Math.sqrt(torN) * Math.max(0, Math.min(1, z.ft / .12, z.l / .22));
       z.t -= dt;
       if (Math.random() < .2) VFX.dust(z.x, q.y - 1.5, z.z, 1, 0xc8c0b0, 2);
+      if (hq) {
+        // huni çevresinde dönen toz tutamları ve açık renkli rüzgâr çizgileri (yukarı çıktıkça yarıçap büyür); çok hortumda seyrelir
+        const s = z.m.scale.x, kk = 1 / Math.sqrt(torN);
+        for (let i = 0; i < 2; i++) {
+          if (Math.random() > kk) continue;
+          const h = Math.random(), a = Math.random() * 6.283, rr = (.3 + 1 * h) * s,
+            x = z.x + Math.cos(a) * rr, y = q.y + (h - .5) * 4.5 * s, zz = z.z + Math.sin(a) * rr,
+            d = [Math.sin(a), .22, -Math.cos(a)];
+          if (i) VFX.emit(VFX.ALP, x, y, zz, { n: 1, sp: [3 * s, 5 * s], dir: d, cone: .06, life: [.22, .36], s: [.35 * s, .55 * s], s1: 1.5, c: 0xe2eaee, c1: 0x8e9aa4, d: 2 });
+          else VFX.emit(VFX.SPK, x, y, zz, { n: 1, sp: [9 * s, 14 * s], dir: d, cone: .04, life: [.14, .22], s: [.4, .6], s1: .3, c: 0xeef6ff, br: .8, d: 1.2 });
+        }
+      }
       if (z.t <= 0) {
         z.t = .3;
         for (const e of $G.E) {
@@ -566,7 +627,8 @@ export function w2Upd(dt) {
           }
         }
         VFX.boom(z.x, z.y + .3, z.z, z.BR);
-        ringFx(z.x, z.y + .1, z.z, 0xff6a2a, z.BR, 28);
+        ring2(z.x, z.y + .1, z.z, 0xff6a2a, z.BR, 28);
+        burnMark(z.x, z.y + .3, z.z, z.BR);
         sfxAt('boom', z.x, z.z);
         z.l = 0;
       }

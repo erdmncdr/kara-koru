@@ -18,7 +18,7 @@ import { inc } from '../data/content.js';
 import { addStatus } from './status.js';
 import { W2, fire2, w2Upd } from './weapons2.js';
 
-export let tgt, mTrB, mTrI, mGlow, mBoltZ;
+export let tgt, mTrB, mTrI, mGlow, mBoltZ, mFireC;
 
 // ---- silahlar
 export function weapons(dt, vm) {
@@ -57,7 +57,7 @@ export function weapons(dt, vm) {
           any = 1;
         }
         if (any) sfx('ice');
-        ringFx($G.P.x, $G.P.y - .6, $G.P.z, 0xbff2ff, R, 10);
+        ring2($G.P.x, $G.P.y - .6, $G.P.z, 0xbff2ff, R, 10, .55);
       }
       continue;
     }
@@ -126,6 +126,7 @@ export function weapons(dt, vm) {
       };
       if (w.t <= 0) {
         w.t = s.cd / C.aspd;
+        aura.p = 1; // vuruş anı: hale kısa bir an parlar
         for (const e of $G.E) {
           const p = e.m.position;
           if (!e.dead && Math.hypot(p.x - $G.P.x, p.z - $G.P.z) < aura.R + e.r * .5 && Math.abs(p.y + e.r - $G.P.y) < 4) hurtE(e, s.dmg * dm, 0, { w: 'aura' });
@@ -200,7 +201,8 @@ export function weapons(dt, vm) {
           spl = new Set();
         for (const e of hit) {
           const q = e.m.position;
-          VFX.zap(q.x, q.y + 1, q.z);
+          const gy = groundAt(q.x, q.z, q.y + 1);
+          VFX.zap(q.x, q.y + 1, q.z, q.y - gy < 1.2 ? gy : null); // havadaki hedefin altına leke düşmez
           for (const o of $G.E) {
             if (o.dead || o === e || hit.includes(o) || spl.has(o)) continue;
             const p = o.m.position;
@@ -290,6 +292,7 @@ export function weapons(dt, vm) {
     if (w.k == 'poi' && trailDrop(w, 2.2 * s.sz * C.size)) {
       const o = mk(gCirc, new THREE.MeshBasicMaterial({
         color: 0x7fae4a,
+        map: VFX.tPool,
         transparent: true,
         opacity: .35
       }), $G.P.x, groundAt($G.P.x, $G.P.z, $G.P.y - 1) + .15, $G.P.z);
@@ -402,7 +405,20 @@ export function weapons(dt, vm) {
       o.m.position.set(x, $G.P.y, z);
       o.m.rotation.y = -a;
       o.m.scale.setScalar(orb.sc);
-      if (Math.random() < .7) VFX.trail(x, $G.P.y, z, 0xdfe8ff, .5 * orb.sc, .16);
+      if (VFX.hq()) {
+        // yay izi: önceki konumdan şimdikine incelerek sönen şerit; ardından kılıcın sırtında saptan uca kayan parıltı
+        const y = $G.P.y;
+        if (o.px != null && Math.hypot(x - o.px, z - o.pz) < 4) {
+          VFX.seg(o.px, o.py, o.pz, x, y, z, .7 * orb.sc, 0x8fb4ff, .32, .55);
+          VFX.seg(o.px, o.py, o.pz, x, y, z, .22 * orb.sc, 0xf4f8ff, .16, .8);
+        }
+        o.px = x; o.py = y; o.pz = z;
+        const g = ($G.P.tt * .8 + i * .37) % 1;
+        if (g < .3) {
+          const u = (-.5 + 1.7 * g / .3) * orb.sc;
+          VFX.emit(VFX.STR, x - Math.sin(a) * u, y + .12, z + Math.cos(a) * u, { n: 1, sp: [0, 0], life: [.05, .05], s: [.75 * orb.sc, .75 * orb.sc], s1: 1, c: 0xffffff, br: .9 });
+        }
+      } else if (Math.random() < .7) VFX.trail(x, $G.P.y, z, 0xdfe8ff, .5 * orb.sc, .16);
       // süpürme testi: bu karede kılıcın (saptan uca) taradığı açı dilimine giren düşman kesilir (hızlı dönüşte araya düşen kaçmaz).
       // Her kılıç kendi isabet kaydını tutar; eskiden düşman başına tek bekleme vardı, ikinci kılıç aynı düşmana değemiyordu.
       const h = o.h || (o.h = new Map()),
@@ -428,21 +444,24 @@ export function weapons(dt, vm) {
   }
   if (aura) {
     if (!$G.AUm) {
+      // dokulu hale (yumuşak dolgu + parlak kenar) ve ters yönde dönen rün kuşağı; doku kenarı yarıçapın %92'sindedir
       $G.AUm = new THREE.Group();
-      const r1 = mk(ownG(new THREE.RingGeometry(.15, 1, 40)), new THREE.MeshBasicMaterial({
-        color: 0xff7a2a,
+      const r1 = mk(VFX.gFlat, new THREE.MeshBasicMaterial({
+        map: VFX.tHalo,
+        color: 0xff7a22,
         transparent: true,
-        opacity: .16,
-        side: 2
+        opacity: .7,
+        depthWrite: false
       }), 0, 0, 0, $G.AUm);
-      r1.rotation.x = -Math.PI / 2;
-      const r2 = mk(ownG(new THREE.RingGeometry(.94, 1, 40)), new THREE.MeshBasicMaterial({
-        color: 0xffa04a,
+      const r2 = mk(VFX.gFlat, new THREE.MeshBasicMaterial({
+        map: VFX.tRune,
+        color: 0xffd28a,
         transparent: true,
-        opacity: .6,
-        side: 2
+        opacity: .7,
+        depthWrite: false
       }), 0, .02, 0, $G.AUm);
-      r2.rotation.x = -Math.PI / 2;
+      $G.AUm.userData.r1 = r1;
+      $G.AUm.userData.r2 = r2;
       sc.add($G.AUm);
     }
     $G.AUm.visible = true;
@@ -461,28 +480,34 @@ export function weapons(dt, vm) {
         c: 0xff8a3a
       });
     }
-    $G.AUm.scale.set(aura.R, 1, aura.R);
-    $G.AUm.rotation.y += dt * .8;
+    $G.AUm.scale.set(aura.R / .92, 1, aura.R / .92);
+    const ud = $G.AUm.userData;
+    ud.r2.rotation.y -= dt * .45;
+    if (aura.p) {
+      ud.p = 1;
+      VFX.gring($G.P.x, $G.AUm.position.y + .05, $G.P.z, 0xff8a30, aura.R * .5, aura.R, .32, .3);
+    }
+    ud.p = Math.max(0, (ud.p || 0) - dt * 5);
+    ud.r1.material.opacity = .56 + .3 * ud.p;
   } else if ($G.AUm) $G.AUm.visible = false;
   // Ayaz: menzil vuruşlar arasında da okunsun diye soluk, kalıcı bir halka (Kor Halkası'nınki gibi, daha silik)
   if (iceR) {
     if (!$G.ICm) {
       $G.ICm = new THREE.Group();
-      const r1 = mk(gCirc, new THREE.MeshBasicMaterial({ color: 0xbff2ff, transparent: true, opacity: .05, depthWrite: false }), 0, 0, 0, $G.ICm);
-      r1.rotation.x = -Math.PI / 2;
-      const r2 = mk(gRing, new THREE.MeshBasicMaterial({ color: 0xbff2ff, transparent: true, opacity: .26, side: 2, depthWrite: false }), 0, .02, 0, $G.ICm);
-      r2.rotation.x = -Math.PI / 2;
+      mk(VFX.gFlat, new THREE.MeshBasicMaterial({ map: VFX.tHalo, color: 0xbff2ff, transparent: true, opacity: .42, depthWrite: false }), 0, 0, 0, $G.ICm);
       sc.add($G.ICm);
     }
     $G.ICm.visible = true;
     $G.ICm.position.set($G.P.x, groundAt($G.P.x, $G.P.z, $G.P.y - 1) + .12, $G.P.z);
-    $G.ICm.scale.set(iceR, 1, iceR);
+    $G.ICm.scale.set(iceR / .92, 1, iceR / .92);
   } else if ($G.ICm) $G.ICm.visible = false;
   for (const b of $G.B) {
     const q = b.m.position,
       ns = Math.max(1, Math.ceil(Math.hypot(b.vx, b.vy, b.vz) * dt / .9));
+    const px = q.x, py = q.y, pz = q.z,
+      hq = VFX.hq();
     b.l -= dt;
-    VFX.trail(q.x, q.y, q.z, b.ice ? 0xbff2ff : 0x9fe8d8, .6 * Math.sqrt(b.r / .7), .22);
+    if (!hq || Math.random() < .5) VFX.trail(q.x, q.y, q.z, b.ice ? 0xbff2ff : 0x9fe8d8, .6 * Math.sqrt(b.r / .7), .22);
     for (let k = 0; k < ns && b.l > 0; k++) {
       q.x += b.vx * dt / ns;
       q.y += b.vy * dt / ns;
@@ -506,13 +531,19 @@ export function weapons(dt, vm) {
         puff(q.x, q.y, q.z, 0x8a8070, 5);
       }
     }
+    if (hq) {
+      const k = Math.sqrt(b.r / .7);
+      VFX.seg(px, py, pz, q.x, q.y, q.z, .5 * k, b.ice ? 0x7fd8ff : 0x5fe0c4, .16, .6);
+      VFX.seg(px, py, pz, q.x, q.y, q.z, .16 * k, 0xf2ffff, .1, .9);
+    }
     if (b.l <= 0) sc.remove(b.m);
   }
   $G.B = $G.B.filter(b => b.l > 0);
   for (const a of $G.AX) {
     const q = a.m.position;
     a.vy -= 30 * dt;
-    if (Math.random() < .6) VFX.trail(q.x, q.y, q.z, 0xd8d0c0, .45, .14);
+    if (VFX.hq()) VFX.seg(q.x, q.y, q.z, q.x + a.vx * dt, q.y + a.vy * dt, q.z + a.vz * dt, .55, 0xe8d8b8, .2, .4);
+    else if (Math.random() < .6) VFX.trail(q.x, q.y, q.z, 0xd8d0c0, .45, .14);
     q.x += a.vx * dt;
     q.y += a.vy * dt;
     q.z += a.vz * dt;
@@ -537,7 +568,8 @@ export function weapons(dt, vm) {
   for (const b of $G.BO) {
     const q = b.m.position;
     b.m.rotation.y += 16 * dt;
-    if (Math.random() < .6) VFX.trail(q.x, q.y, q.z, 0xe8dcc0, .5, .14);
+    const bx0 = q.x, by0 = q.y, bz0 = q.z;
+    if (!VFX.hq() && Math.random() < .6) VFX.trail(q.x, q.y, q.z, 0xe8dcc0, .5, .14);
     if (b.out) {
       const st = 30 * dt;
       q.x += b.dx * st;
@@ -568,6 +600,7 @@ export function weapons(dt, vm) {
         hurtE(e, b.d, 0, { w: 'boom' });
       }
     }
+    if (VFX.hq()) VFX.seg(bx0, by0, bz0, q.x, q.y, q.z, .6, 0xf0dcae, .2, .4);
     if (b.done) sc.remove(b.m);
   }
   $G.BO = $G.BO.filter(b => !b.done);
@@ -595,7 +628,9 @@ export function weapons(dt, vm) {
   $G.NV = $G.NV.filter(n => n.r < n.mx);
   for (const f of $G.FB) {
     const q = f.m.position,
-      ns = Math.max(1, Math.ceil(30 * dt / .9));
+      ns = Math.max(1, Math.ceil(30 * dt / .9)),
+      px = q.x, py = q.y, pz = q.z,
+      hq = VFX.hq();
     f.l -= dt;
     for (let k = 0; k < ns && f.l > 0; k++) {
       q.x += f.vx * dt / ns;
@@ -630,13 +665,20 @@ export function weapons(dt, vm) {
       c: 0x3a3430,
       g: -1
     });
+    if (hq) {
+      // kuyruk: geniş turuncu-kızıl şerit + ince sarı çekirdek; arada düşen kor kıvılcımları
+      VFX.seg(px, py, pz, q.x, q.y, q.z, 1.25, 0xff5a12, .24, .5);
+      VFX.seg(px, py, pz, q.x, q.y, q.z, .42, 0xffe9a0, .13, .9);
+      if (Math.random() < .5) VFX.emit(VFX.SPK, q.x, q.y, q.z, { n: 1, sp: [1, 4], life: [.3, .5], s: [.3, .45], s1: .2, c: 0xffc060, c1: 0xff3a08, br: 1.2, g: 12, d: 1 });
+    }
     if (f.l <= 0) {
       for (const e of $G.E) {
         const p = e.m.position;
         if (!e.dead && Math.hypot(p.x - q.x, p.z - q.z) < f.R + e.r) hurtE(e, f.d, 0, { el: 'fire', w: f.w });
       }
       VFX.boom(q.x, q.y, q.z, f.R);
-      ringFx(q.x, q.y - .5, q.z, 0xff7a1a, f.R, 30);
+      ring2(q.x, q.y - .5, q.z, 0xff7a1a, f.R, 30);
+      burnMark(q.x, q.y, q.z, f.R);
       $G.shk = Math.max($G.shk, .2);
       sfxAt('boom', q.x, q.z);
       sc.remove(f.m);
@@ -650,7 +692,7 @@ export function weapons(dt, vm) {
       const q = z.m.position;
       VFX.bubble(q.x, q.y, q.z, z.c || 0x9fd05a, z.m.scale.x);
     }
-    z.m.material.opacity = Math.min(.35, z.l * .25);
+    z.m.material.opacity = Math.min(z.m.material.map ? .62 : .35, z.l * .25);
     if (z.t <= 0) {
       z.t = .3;
       const q = z.m.position,
@@ -675,9 +717,8 @@ export function weapons(dt, vm) {
   $G.PZ = $G.PZ.filter(z => z.l > 0);
   for (const z of $G.ZP) {
     z.l -= dt;
-    if (z.l <= 0) sc.remove(z.m);
   }
-  $G.ZP = $G.ZP.filter(z => z.l > 0);
+  if ($G.ZP.length) $G.ZP = $G.ZP.filter(z => z.l > 0);
   w2Upd(dt);
 }
 
@@ -740,6 +781,7 @@ export function __init_65() {
     opacity: .35
   });
   mBoltZ = BM(0xe6f6ff);
+  mFireC = BM(0xfff0b8);
 }
 
 export function mkShot(ice, sz) {
@@ -749,11 +791,11 @@ export function mkShot(ice, sz) {
   if (ice) {
     const c = mk(gIce, mIce, 0, 0, 0, g);
     c.scale.set(.32 * sz, .32 * sz, 1.5 * sz);
-    bx(mTrI, .1 * sz, .1 * sz, 1.8 * sz, 0, 0, -1.4 * sz, g);
+    if (!VFX.hq()) bx(mTrI, .1 * sz, .1 * sz, 1.8 * sz, 0, 0, -1.4 * sz, g);
   } else {
     const c = mk(gIce, mBolt, 0, 0, 0, g);
     c.scale.set(.24 * sz, .24 * sz, 1.1 * sz);
-    bx(mTrB, .12 * sz, .12 * sz, 2.4 * sz, 0, 0, -1.5 * sz, g);
+    if (!VFX.hq()) bx(mTrB, .12 * sz, .12 * sz, 2.4 * sz, 0, 0, -1.5 * sz, g); // şerit izi kutunun yerini alır
   }
   sc.add(g);
   return g;
@@ -761,35 +803,34 @@ export function mkShot(ice, sz) {
 
 export function mkFire() {
   const g = new THREE.Group();
-  sp(mFire, .42, 0, 0, 0, g);
-  sp(mGlow, .8, 0, 0, 0, g);
+  // sıcak sarı çekirdek, çevresinde yarı saydam turuncu kabuk
+  sp(mFireC, .3, 0, 0, 0, g);
+  sp(mGlow, .62, 0, 0, 0, g);
   glow(0xff8a3a, 3.4, g, .8);
   sc.add(g);
   return g;
 }
 
+// Kırık çizgili yıldırım / hüzme. Parçalar örnekli şerit havuzundan gelir (eskiden parça başına ayrı kutu ağı kuruluyordu):
+// beyaz çekirdek + mor-mavi hale; gökten inen ana kolda (n ≥ 6) ince yan dallar.
 export function bolt3(ax, ay, az, bx2, by, bz, n, w) {
-  let px = ax,
-    py = ay,
-    pz = az;
-  for (let i = 1; i <= n; i++) {
-    const f = i / n,
-      j = i < n ? 1 : 0,
-      x = ax + (bx2 - ax) * f + rn(-.9, .9) * j,
-      y = ay + (by - ay) * f + rn(-.5, .5) * j,
-      z = az + (bz - az) * f + rn(-.9, .9) * j,
-      len = Math.hypot(x - px, y - py, z - pz) || .01,
-      m = mk(gB, mBoltZ, (px + x) / 2, (py + y) / 2, (pz + z) / 2);
-    m.lookAt(x, y, z);
-    m.scale.set(w, w, len);
-    $G.ZP.push({
-      m,
-      l: .26
-    });
-    px = x;
-    py = y;
-    pz = z;
-  }
+  VFX.bolt(ax, ay, az, bx2, by, bz, n, w, 0x7a8cff, n >= 6 ? 1 : 0);
+  $G.ZP.push({ l: .26 }); // canlı yıldırım kaydı (ağ taşımaz; çizim şerit havuzunda)
+}
+
+// Yerde açılan halka: havuzdaki yumuşak kenarlı toplamalı halka; düşük kalitede eski düz halka
+export function ring2(x, y, z, c, R, sp2, br = .8) {
+  if (VFX.hq()) VFX.gring(x, y, z, c, .6, R, Math.max(.22, (R - .6) / sp2 * 1.5), br);
+  else ringFx(x, y, z, c, R, sp2);
+}
+
+// Patlamanın yerde bıraktığı iz: is lekesi ve bir süre közleyen çatlak
+export function burnMark(x, y, z, R) {
+  if (!VFX.hq()) return;
+  const gy = groundAt(x, z, y + 1);
+  if (y - gy > 4) return;
+  VFX.scorch(x, gy + .07, z, R * .7, 3.2, .6);
+  VFX.crack(x, gy + .08, z, R * .55, 0xff6a18, 1, .8);
 }
 
 export function near(r) {
