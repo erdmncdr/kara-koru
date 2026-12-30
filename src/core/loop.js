@@ -152,13 +152,8 @@ export function loop(t) {
     OKL.uOkl.value = mn ? 0 : 1;
     if (!mn) OKL.uHeroV.value.set($G.P.x, $G.P.y + .6, $G.P.z).applyMatrix4(cam.matrixWorldInverse);
     skyD.position.copy(cam.position);
-    $G.sunM.position.set($G.P.x + 250, 180, $G.P.z - 250);
-    if ($G.moonM) {
-      $G.moonM.position.set($G.P.x - 230, 165, $G.P.z + 210);
-      $G.moonG.position.copy($G.moonM.position);
-    }
+    if ($G.moonM) $G.moonM.position.set($G.P.x - 230, 165, $G.P.z + 210);
     skyD.material.uniforms.t.value = $G.T;
-    $G.stars.position.set($G.P.x, 0, $G.P.z);
     pl.position.set($G.P.x, $G.P.y + 3, $G.P.z);
     ffUpd();
     dl.target.position.set($G.P.x, 0, $G.P.z);

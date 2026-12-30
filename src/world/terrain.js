@@ -9,6 +9,7 @@ import { lin, setLin } from '../engine/color.js';
 import { BMc, L, VMAT, bx, cy, envG, gB, glow, mk, sc, sp } from '../engine/renderer.js';
 import { haritaAg } from '../engine/glbprop.js';
 import { MAPM } from './mapm.js';
+import { BULUT, DAG_OLCEK, GOK_FS, GOK_VS, bulutDoku, dagDoku } from './gok.js';
 
 export let BIO, WG, ck, cell, groundTop, inPlat, FN, skyG, skyD;
 
@@ -381,27 +382,34 @@ export function ruins(B) {
 }
 
 export function __init_21() {
-  $G.sunM = undefined;
-  $G.stars = undefined;
   $G.FF = undefined;
   $G.ffo = undefined;
   $G.ffp = undefined;
   FN = 260;
   skyG = new THREE.SphereGeometry(430, 24, 14);
-  // gökyüzü: zirve→ufuk geçişi, ufuk ışık bandı, güneş halesi, ay halesi, hafif pus gürültüsü
+  // gökyüzü (biçimler ve gölgelendirici world/gok.js): zirve→ufuk geçişi, güneş tarafında ışık bandı, yıldızlar, güneş/ay
+  // tekeri ve halesi, döşenen bulut katmanı, üç katmanlı ufuk dağları. hor sis renginin KENDİSİDİR (aynı nesne): sise
+  // gömülen arazi ufukla aynı renge varır, kum fırtınası sisi boyayınca gök de boyanır.
   skyD = new THREE.Mesh(skyG, new THREE.ShaderMaterial({
     uniforms: {
       zen: { value: new THREE.Color(0x151c44) },
-      hor: { value: new THREE.Color(0x6b78a6) },
+      hor: { value: sc.fog.color },
       band: { value: new THREE.Color(0xd07a52) },
       sunCol: { value: new THREE.Color(0xffb878) },
+      discC: { value: new THREE.Color(0xffb878) },
       moonCol: { value: new THREE.Color(0x000000) },
+      cloudC: { value: new THREE.Color(0x8a86a8) },
+      litC: { value: new THREE.Color(0xd07a52) },
       sunDir: { value: new THREE.Vector3(250, 180, -250).normalize() },
       moonDir: { value: new THREE.Vector3(-230, 165, 210).normalize() },
+      mS: { value: new THREE.Vector3(...DAG_OLCEK) },
+      cl: { value: new THREE.Vector4(.45, .75, .8, .85) },
+      rdg: { value: null },
+      cld: { value: null },
       t: { value: 0 }
     },
-    vertexShader: 'varying vec3 vD;void main(){vD=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader: 'uniform vec3 zen,hor,band,sunCol,moonCol,sunDir,moonDir;uniform float t;varying vec3 vD;float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}float vnz(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x),mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x),f.y);}void main(){vec3 d=normalize(vD);float h=d.y;vec3 c=mix(hor,zen,pow(clamp(h,0.,1.),.5));c=mix(c,hor*.8,smoothstep(0.,-.3,h));float az=atan(d.z,d.x);c+=band*exp(-h*h*40.)*(.55+.45*vnz(vec2(az*2.5+t*.01,h*18.)));float s=max(dot(d,sunDir),0.);c+=sunCol*(pow(s,5.)*.3+pow(s,50.)*.8);float m=max(dot(d,moonDir),0.);c+=moonCol*(pow(m,16.)*.22+pow(m,90.)*.5);c*=1.+.06*(vnz(vec2(az*4.,h*5.)+t*.004)-.5);float m1=.085+.05*vnz(vec2(az*3.2,1.))+.03*vnz(vec2(az*9.,3.)),m2=.05+.03*vnz(vec2(az*4.6,7.))+.015*vnz(vec2(az*13.,5.));vec3 mc1=mix(hor*.55,zen*.9,.35),mc2=mix(hor*.75,zen,.25);c=mix(c,mc1,smoothstep(m1+.004,m1-.004,h)*smoothstep(-.02,.0,h)*.9);c=mix(c,mc2,smoothstep(m2+.004,m2-.004,h)*smoothstep(-.02,.0,h)*.95);gl_FragColor=vec4(c,1.);\n#include <colorspace_fragment>\n}',
+    vertexShader: GOK_VS,
+    fragmentShader: GOK_FS,
     side: THREE.BackSide,
     fog: false,
     depthWrite: false
@@ -410,13 +418,21 @@ export function __init_21() {
   sc.add(skyD);
 }
 
+// Gök renkleri paletten türetilir (BIO: sky, zen, band, disc, halo, cloud, starA, moon); ufuk rengi sis renginden gelir.
+// Gece diyarı (starA ≥ 1) ışık kaynağını dolunay olarak çizer: hilal ve halesi orada kapalıdır (ambient.js buildWorld).
 export function paintSky(B) {
-  const u = skyD.material.uniforms;
+  const u = skyD.material.uniforms, bi = $G.BI || 0;
   setLin(u.zen.value, B.zen);
-  setLin(u.hor.value, B.sky);
   setLin(u.band.value, B.band == null ? B.sky : B.band);
   setLin(u.sunCol.value, B.disc);
+  u.discC.value.copy(u.sunCol.value).lerp(new THREE.Color(1, 1, 1), .3).multiplyScalar(1.1);
   u.sunCol.value.multiplyScalar(B.halo == null ? 1 : B.halo);
-  if (B.moon) setLin(u.moonCol.value, 0xc8d0f0);else u.moonCol.value.setRGB(0, 0, 0);
+  if (B.moon && !geceMi(B)) setLin(u.moonCol.value, 0xc8d0f0);else u.moonCol.value.setRGB(0, 0, 0);
+  setLin(u.cloudC.value, B.cloud);
+  u.litC.value.copy(u.band.value).lerp(u.sunCol.value, .4).multiplyScalar(.75);
+  u.cl.value.set(BULUT[bi][0], BULUT[bi][1], BULUT[bi][2], B.starA == null ? .85 : B.starA);
+  u.rdg.value = dagDoku(bi);
+  u.cld.value = bulutDoku();
 }
+export const geceMi = B => (B.starA == null ? .85 : B.starA) >= 1;
 // ---- harita kurulumu (three.js tarafı)

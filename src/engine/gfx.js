@@ -10,7 +10,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { grassGeo } from './realtrees.js';
 import { BIO } from '../world/terrain.js';
 
-export let GU, GLSLN, VMATT, VMATG, VMATB, ghash, BEAMT, BEAMT_UP, gBeamC, GRADE;
+export let GU, GLSLN, VMATT, VMATG, VMATB, ghash, gBeamC, GRADE;
+let beamMats;
 
 export function __init_32() {
   // ---- grafik: ışıma + renk düzenleme, zemin ayrıntısı, rüzgârda sallanan bitkiler, oyuncuyu izleyen çimen, yumuşak sandık huzmeleri
@@ -164,22 +165,42 @@ export function fogSheets(bi, M, WG) {
   }
 }
 
-// ışık huzmeleri: güneş yönünde eğik, toplamalı, çapraz iki levha; Koru'da koru içinde, Mezarlık'ta ay demeti
-export function lightShafts(bi, M, WG, pts) {
-  if (bi == 1 || SET.q == 0 || !pts.length) return;
-  const geo = new THREE.PlaneGeometry(bi == 0 ? 3 : 3.6, 44, 1, 1);
-  geo.rotateZ(Math.PI); // huzme doku: tepede parlak, yere doğru söner
-  geo.translate(0, 22, 0);
-  const mat = new THREE.MeshBasicMaterial({
-    color: bi == 0 ? 0xffd8a0 : 0xaab4ff,
-    map: BEAMT_UP,
+// Işık sütunlarının ortak gölgelendiricisi (sandık sütunu ve süs huzmeleri). Toplamalı çizilir; sis sütunu sis rengine
+// boyamaz, söndürür (toplamalı malzemede sis rengi eklenince uzak sütunlar soluk, düz renkli direklere dönüyordu).
+// vK: enine yumuşak sönüm çarpanı (köşe gölgelendiricisi hesaplar), vUv.y: 0 dip, 1 tepe, vD: kameraya uzaklık.
+// Çıkışa renk uzayı dönüşümü bilerek uygulanmaz: son işlemesiz kalitede (q ≤ 1) kare doğrudan sRGB yazılır ve dönüşümden
+// geçmiş değer toplanınca sütunun soluk ucu bile parlar, sütun ekranın tepesine dek uzayan sert bir direğe dönerdi.
+const ISIK_FS = (boy, ek) => `uniform vec3 col,fogColor;uniform float fogNear,fogFar,t,op;varying vec2 vUv;varying float vK,vD,vP;
+void main(){float y=vUv.y;float a=${boy};a*=vK*op*(1.-smoothstep(mix(fogNear,fogFar,${ek}),fogFar,vD));gl_FragColor=vec4(col*a,1.);}`;
+function isikMat(vs, fs, col, op) {
+  const m = new THREE.ShaderMaterial({
+    uniforms: { col: { value: new THREE.Color(col) }, op: { value: op }, t: GU.t, fogColor: { value: new THREE.Color() }, fogNear: { value: 1 }, fogFar: { value: 1000 } },
+    vertexShader: vs,
+    fragmentShader: fs,
     transparent: true,
-    opacity: bi == 0 ? .07 : .045,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     fog: true
   });
+  return m;
+}
+
+// Süs huzmeleri (oyun anlamı yok): güneş/ay yönünde eğik, çapraz iki levha; Koru'da koru içinde gün batımı ışığı, Mezarlık'ta
+// ay demeti. Enine ve boyuna yumuşak söner, ağır ağır titreşir, yandan görülen levha ve kameraya çok yakın huzme silinir,
+// sisin yarısında kaybolur. Bozkır'da ve en düşük kalitede yok. Hepsi tek çizim çağrısı.
+export function lightShafts(bi, M, WG, pts) {
+  if (bi == 1 || SET.q == 0 || !pts.length) return;
+  pts = pts.filter((_, i) => i % 2 == 0); // yarısı: seyrek dururlarsa ışık gibi okunur
+  const W = bi == 0 ? 5 : 5.6, L = 30;
+  const geo = new THREE.PlaneGeometry(W, L, 1, 1);
+  geo.translate(0, L / 2, 0); // uv.y: 0 dip, 1 tepe
+  const mat = isikMat(
+    `attribute float aP;varying vec2 vUv;varying float vK,vD,vP;
+void main(){vUv=uv;vP=aP;vec4 w=modelMatrix*vec4(position,1.);vec3 n=normalize(mat3(modelMatrix)*normal),e=normalize(cameraPosition-w.xyz);
+vec4 mv=viewMatrix*w;vD=-mv.z;vK=smoothstep(.12,.6,abs(dot(n,e)))*smoothstep(7.,24.,vD);gl_Position=projectionMatrix*mv;}`,
+    ISIK_FS('pow(sin(vUv.x*3.14159),2.)*smoothstep(0.,.3,y)*smoothstep(1.,.55,y)*(.4+.6*y)*(.78+.22*sin(t*.7+vP)+.1*sin(vUv.x*23.+vP*3.+t*.4))', '.25'),
+    bi == 0 ? 0xffd8a0 : 0xaab4ff, bi == 0 ? .16 : .13);
   mat.userData.own = 1;
   // bütün huzmeler tek geometri + tek mesh (önce nokta başına 2 mesh = 52 çizim çağrısıydı)
   const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(250, 180, -250).normalize()),
@@ -187,10 +208,11 @@ export function lightShafts(bi, M, WG, pts) {
   pts.forEach(([x, z], i) => {
     for (let k = 0; k < 2; k++) {
       const g2 = geo.clone();
+      g2.setAttribute('aP', new THREE.Float32BufferAttribute([i * 2.4, i * 2.4, i * 2.4, i * 2.4], 1));
       mr.makeRotationY(k * Math.PI / 2 + i * .7);
       g2.applyMatrix4(mr);
       mt.makeRotationFromQuaternion(q);
-      mt.setPosition(x, M.ht(x, z) - 3, z);
+      mt.setPosition(x, M.ht(x, z) - 2, z);
       g2.applyMatrix4(mt);
       parts.push(g2);
     }
@@ -297,53 +319,26 @@ export function grassUpd() {
   m.instanceMatrix.needsUpdate = true;
   if (m.instanceColor) m.instanceColor.needsUpdate = true;
 }
-// sandık huzmesi: aşağıdan yukarı sönen, gölgesiz, toplamalı ışık
+// Sandık sütunu: sandığın yerini uzaktan gösterir (oyuncu buna güvenir). Yukarı daralan koni; ortası parlak, kenarı yumuşak
+// (yüzey normali ile bakış yönünün yatay açısı), dipte parlak, tepeye doğru söner, hafifçe titreşir. Sis onu sis rengine
+// boyamaz, sisin son üçte birinde söndürür. Renk başına tek malzeme (önce sandık başına ayrı malzemeydi).
 
 export function __init_35() {
-  // sandık huzmesi: aşağıdan yukarı sönen, gölgesiz, toplamalı ışık
-  BEAMT = (() => {
-    const cv = document.createElement('canvas');
-    cv.width = 4;
-    cv.height = 64;
-    const x = cv.getContext('2d'),
-      gr = x.createLinearGradient(0, 0, 0, 64);
-    gr.addColorStop(0, 'rgba(255,255,255,0)');
-    gr.addColorStop(.55, 'rgba(255,255,255,.18)');
-    gr.addColorStop(1, 'rgba(255,255,255,.75)');
-    x.fillStyle = gr;
-    x.fillRect(0, 0, 4, 64);
-    const t = new THREE.CanvasTexture(cv);
-    return t;
-  })();
-  // sandık/sunak huzmesi: yerde parlak, yukarı doğru söner (gökyüzüne uzanan direk görüntüsü yok)
-  BEAMT_UP = BEAMT;
-  BEAMT = (() => {
-    const cv = document.createElement('canvas');
-    cv.width = 4;
-    cv.height = 64;
-    const x = cv.getContext('2d'),
-      gr = x.createLinearGradient(0, 0, 0, 64);
-    gr.addColorStop(0, 'rgba(255,255,255,.7)');
-    gr.addColorStop(.35, 'rgba(255,255,255,.22)');
-    gr.addColorStop(1, 'rgba(255,255,255,0)');
-    x.fillStyle = gr;
-    x.fillRect(0, 0, 4, 64);
-    return new THREE.CanvasTexture(cv);
-  })();
-  gBeamC = new THREE.CylinderGeometry(.42, .42, 18, 10, 1, true);
-  if (gBeamC.translate) gBeamC.translate(0, 9, 0);
+  gBeamC = new THREE.CylinderGeometry(.16, .42, 12, 14, 1, true);
+  gBeamC.translate(0, 6, 0);
+  beamMats = {};
 }
 
 export function chestBeam(col, parent) {
-  const m = new THREE.Mesh(gBeamC, new THREE.MeshBasicMaterial({
-    color: col,
-    map: BEAMT,
-    transparent: true,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-    opacity: .45
-  }));
+  const mat = beamMats[col] || (beamMats[col] = isikMat(
+    `varying vec2 vUv;varying float vK,vD,vP;
+void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vec3 n=mat3(modelMatrix)*normal,e=cameraPosition-w.xyz;
+float f=abs(dot(normalize(n.xz),normalize(e.xz)));vK=f*f;vP=modelMatrix[3].x*.7+modelMatrix[3].z*.9;
+vec4 mv=viewMatrix*w;vD=-mv.z;gl_Position=projectionMatrix*mv;}`,
+    ISIK_FS('pow(1.-y,1.7)*smoothstep(0.,.03,y)*(.84+.16*sin(y*11.-t*2.4+vP))', '.66'),
+    col, .34));
+  mat.uniforms.op.value = SET.q == 2 ? .34 : .52; // son işlemesiz kalitede toplama sRGB uzayında olur ve ışıma yoktur: biraz güçlü
+  const m = new THREE.Mesh(gBeamC, mat);
   m.castShadow = false;
   m.receiveShadow = false;
   m.userData.beam = 1;

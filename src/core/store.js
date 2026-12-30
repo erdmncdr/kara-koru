@@ -11,8 +11,6 @@ export const $G = {
   PG: undefined,
   JP: undefined,
   RW: undefined,
-  sunM: undefined,
-  stars: undefined,
   FF: undefined,
   ffo: undefined,
   ffp: undefined,
