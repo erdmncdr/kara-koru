@@ -16,7 +16,7 @@ import { MODELS } from '../geo/models.js';
 import { MAPGEN } from './mapgen.js';
 import { MAPM } from './mapm.js';
 import { BIO, WG, addObs, gridAdd, pad } from './terrain.js';
-import { glbProp, haritaInst, simgeKur, simgeVar } from '../engine/glbprop.js';
+import { glbProp, haritaAg, haritaInst, simgeKur, simgeVar } from '../engine/glbprop.js';
 
 export let WTEX, CLTEX, P2h;
 
@@ -143,6 +143,8 @@ export function placeLM(o, M) {
       o.topY = o.H(0, 0);
     }
     if (o.t == 'mesa') o.topY = o.H(0, 0);
+    // Dev İskeleti: kafa ve kaburgalar modelden çizilecekse omurga ve kuyruk onların rengine boyanır (mapm.js skeleton)
+    if (o.t == 'skeleton') { o.fil = simgeVar('h_kafatasi') && simgeVar('h_kaburga'); o.gece = $G.BI == 2; }
     m = MAPM[o.t](o, ds);
   }
   // yeni modeli olan parçalar (m.yp): modeli beklenenler yapının ağına girmez, ayrı çizilir (engine/glbprop.js simgeKur);
@@ -316,9 +318,11 @@ export function mkHearth(x, y, z, k) {
   let fl = null;
   if (k == 3) {
     // meşale: kısa direk + alev
-    const st = new THREE.Mesh(gTorch || (gTorch = new THREE.CylinderGeometry(.06, .08, 1.6, 5)), L(0x4a3426));
+    if (!gTorch) (gTorch = new THREE.CylinderGeometry(.06, .08, 1.6, 5)).userData.key = 'torch';
+    const st = new THREE.Mesh(gTorch, L(0x4a3426));
     st.position.y = .8;
     g.add(st);
+    haritaAg(st, null, $G.BI == 2); // yeni model (engine/glbprop.js HARITA torch): çanaklı meşale; alev, ışık ve hale aynı
     fl = [0, 1].map(i => cn(BMc(i ? 0xffb040 : 0xff6a1a), .2 - i * .06, .7 - i * .15, 0, 1.6, 0, g));
   }
   if (k == 0) {
@@ -442,7 +446,7 @@ export function vegInst(geo, arr, fn, cols, cast, small) {
     last = im;
     if (small && g.boundingSphere) $G.SMV.push(im);
     // yeni modeli olan tür (kaya, mezar taşı, çit, fener, agav): model inince geometri ve malzeme yerinde değişir
-    haritaInst(im, small && g.boundingSphere ? y => $G.SMV.push(y) : null, $G.BI == 2);
+    haritaInst(im, small && g.boundingSphere ? y => $G.SMV.push(y) : null, $G.BI);
   }
   return last;
 }

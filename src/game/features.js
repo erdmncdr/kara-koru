@@ -48,6 +48,7 @@ export function mkGraves() {
     const m = new THREE.Mesh(envG('grave' + i % 2 + $G.BI, () => MAPM.grave(ds, i % 2).g, 1), VMAT);
     m.castShadow = m.receiveShadow = true;
     g.add(m);
+    haritaAg(m, null, $G.BI == 2); // yeni model (engine/glbprop.js HARITA grave): mezar taşı engelin ve ruh ışığının altında, yüzü halkanın ortasına
     const gl = glow(0x9fc0e8, 1.6, g, .55);
     gl.position.set(0, 1.9, -.75);
     addObs({
@@ -68,6 +69,7 @@ export function mkGraves() {
   st.position.set(cx, $G.HT(cx, cz) - .05, cz);
   st.rotation.y = a0 + Math.PI / 2;
   sc.add(st);
+  haritaAg(st, null, $G.BI == 2);
   $G.MZ.push({
     m: st,
     i: 9,

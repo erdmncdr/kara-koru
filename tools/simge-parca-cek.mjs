@@ -3,7 +3,7 @@
 // her parçanın yanına gidip iki yandan (biri yapının ortasından bakar: yüz ve kapı görünür) yakın kare, yapı başına bir geniş kare çeker.
 // Eski ve yeni derlemede aynı parçalar aynı açıdan çekilir (yerler haritadan ve engel listesinden gelir, yeni koda bağlı değildir).
 // node tools/simge-parca-cek.mjs <url> <klasör>   (CHROME: Chrome yolu; test derlemesi VITE_KOPRU=1; url'ye ?eski eklenirse modeller kapalı;
-// TUR=gozcu|kafatasi gibi bir düzenli ifade verilirse yalnız o yapılar çekilir)
+// TUR=gozcu|kafatasi gibi bir düzenli ifade verilirse yalnız o türler çekilir)
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 const [url, out] = process.argv.slice(2); fs.mkdirSync(out, { recursive: true });
@@ -47,9 +47,14 @@ const TUR = [
   ['araba', 'lostcaravan', 2.6, 3.8, [[2, -3]]],
   ['gozcu', 'tower', 12, 7, [[0, 0]]],
   ['kafatasi', 'skeleton', 7.5, 8, [[15, 0]]],
-  ['sur', 'wall', 3, 11, [[0, 0]]]
+  ['sur', 'wall', 3, 11, [[0, 0]]],
+  // tapınak sütunları (sağlam ve kırık), kervansaray kuyusu, dev kaburga (iki yandan birer), vaha gölgeliği, kurgan taşı
+  ['kuyu', 'caravan', 2.4, 2.6, [[0, 0]]],
+  ['kaburga', 'skeleton', 7, 6, [[.3, 6], [2.6, -6]]],
+  ['golgelik', 'oasis', 3, 4, 'golgelik'],
+  ['kurgantas', 'kurgan', 3, 1.2, [[0, 0]]]
 ];
-const SEC = process.env.TUR ? new RegExp(process.env.TUR) : null; // TUR=gozcu|sur: yalnız bu yapılar (palmiye, kös, kütük, taş her zaman)
+const SEC = process.env.TUR ? new RegExp(process.env.TUR) : null, sec = ad => !SEC || SEC.test(ad); // TUR=gozcu|sur: yalnız bu türler
 const rapor = {};
 for (const [i, ad] of [[0, 'koru'], [1, 'bozkir'], [2, 'mezarlik']]) {
   if (i) {
@@ -62,6 +67,10 @@ for (const [i, ad] of [[0, 'koru'], [1, 'bozkir'], [2, 'mezarlik']]) {
     lm: MAP.lm.map(o => ({ t: o.t, x: o.x, z: o.z, ry: o.ry || 0, r: o.r })),
     palm: OBS.filter(o => o.r == .45).map(o => [o.x, o.z, o.t]),
     kos: KS.map(k => [k.m.position.x, k.m.position.z]),
+    // Dört Mezar (ilk ikisi ve ortadaki taş), meşaleler (ilk yapınınkiler), mesa sütunları (engel yarıçapı .6, mesa ortasına yakın)
+    mezar: MZ.map(g => [g.m.position.x, g.m.position.z, g.i]), mzc: MZC ? [MZC.x, MZC.z] : null,
+    mesale: FIRES.filter(f => f.k == 3).map(f => [f.x, f.z]),
+    mesasutun: OBS.filter(o => o.r === .6 && MAP.lm.some(l => l.t == 'mesa' && Math.abs(Math.hypot(l.x - o.x, l.z - o.z) - l.r * .45) < .1)).map(o => [o.x, o.z, o.t]),
     // devrik kütük: üç engelli (r .55) dizinin ortadaki engeli ve kütüğün yönü; yanında zeminin eğimi
     kutuk: OBS.filter(o => o.r === .55).reduce((L, o, i, A) => { if (i % 3 == 1 && A[i + 1]) L.push([o.x, o.z, Math.atan2(A[i + 1].x - o.x, A[i + 1].z - o.z), Math.abs(HT(A[i + 1].x, A[i + 1].z) - HT(A[i - 1].x, A[i - 1].z))]); return L; }, []),
     jp: JP.map(p => [p.x, p.z, p.y]),
@@ -95,12 +104,20 @@ for (const [i, ad] of [[0, 'koru'], [1, 'bozkir'], [2, 'mezarlik']]) {
     }
   };
   for (const [tad, tur, boy, en, yer] of TUR) {
-    if (SEC && !SEC.test(tad)) continue;
+    if (!sec(tad)) continue;
     // sur haritada birkaç yerde: ilk üçü (b, c ekiyle); öbür yapıların ilki
     for (const [k, o] of D.lm.filter(l => l.t == tur).slice(0, tur == 'wall' ? 3 : 1).entries()) {
       const c = Math.cos(o.ry), s = Math.sin(o.ry), ek = k ? 'abc'[k] : '';
-      for (const [n, [x, z]] of yer.entries()) await cek(tad + ek, n, o.x + x * c + z * s, o.z - x * s + z * c, o.x, o.z, boy, en);
+      // vaha gölgelikleri: yapı dönmez (ry 0), yerleri vahanın yarıçapına bağlı
+      const yerler = yer == 'golgelik' ? [.8, 3.9].map(a => [Math.cos(a) * (o.r + 5), Math.sin(a) * (o.r + 5)]) : yer;
+      for (const [n, [x, z]] of yerler.entries()) await cek(tad + ek, n, o.x + x * c + z * s, o.z - x * s + z * c, o.x, o.z, boy, en);
       // sur ve kule yapının ortasında: iki karşı yan daha (surun iki yüzü, kulenin merdiven yüzü)
+      // kaburga: omurga boyunca, kuyruktan kafaya (kaburga yayları üst üste) ve tepeden
+      if (tur == 'skeleton') {
+        const y = await pg.evaluate(([x, z]) => HT(x, z), [o.x, o.z]);
+        await koy(o.x, y + 3.5, o.z, o.ry - Math.PI / 2, .25, 24, o.x + c * 3 + s * 8, o.z - s * 3 + c * 8); await kare(`${ad}_${tad}_boyuna`);
+        await koy(o.x, y + 3, o.z, o.ry + .9, 1.2, 26, o.x + c * 3 + s * 8, o.z - s * 3 + c * 8); await kare(`${ad}_${tad}_tepe`);
+      }
       if (tur == 'wall' || tur == 'tower') for (const [n, a] of [[3, o.ry], [4, o.ry + Math.PI]]) {
         const y = await pg.evaluate(([x, z]) => HT(x, z), [o.x, o.z]);
         await koy(o.x, y + boy * .4, o.z, a, .15, Math.max(boy, en) * 1.5 + 2, o.x + Math.cos(a) * 4.5, o.z - Math.sin(a) * 4.5);
@@ -118,21 +135,40 @@ for (const [i, ad] of [[0, 'koru'], [1, 'bozkir'], [2, 'mezarlik']]) {
     }
   }
   // devrik kütük: merkeze en yakını ve uçları arasında en çok kot farkı olanı (yamaç); kamera kütüğe dik
-  if (!i && D.kutuk.length) { // yalnız Koru'da (öbür diyarlarda aynı yarıçaplı başka engeller var)
+  if (!i && D.kutuk.length && sec('devrik')) { // yalnız Koru'da (öbür diyarlarda aynı yarıçaplı başka engeller var)
     const yk = D.kutuk.slice().sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]))[0], eg = D.kutuk.slice().sort((a, b) => b[3] - a[3])[0];
     for (const [n, p] of [yk, eg].entries()) await cek('devrik', n, p[0], p[1], p[0] + Math.cos(p[2]) * 3, p[1] - Math.sin(p[2]) * 3, 1.2, 3.4);
   }
   // sıçrama taşı: bir yapınınki (ilk) ve haritaya serpilenlerden biri (son)
-  for (const [n, p] of (D.jp.length > 1 ? [D.jp[0], D.jp[D.jp.length - 1]] : D.jp).entries()) await cek('sicrama', n, p[0], p[1], p[0], p[1] + 1, 1, 3.3);
+  if (sec('sicrama')) for (const [n, p] of (D.jp.length > 1 ? [D.jp[0], D.jp[D.jp.length - 1]] : D.jp).entries()) await cek('sicrama', n, p[0], p[1], p[0], p[1] + 1, 1, 3.3);
   const va = D.lm.find(l => l.t == 'oasis');
-  if (va) {
+  if (va && sec('palmiye')) {
     // ilk sekiz engel vahanın kendi palmiyeleri (yapının parçası; eski ve yeni derlemede aynı yerde), sonrakiler çevreye serpilenler
     // (yerleri rastgele sayı sırasına bağlı: three her yeni nesnede kimlik için Math.random çağırır, sıra derlemeler arasında kayar)
     for (const [n, p] of [D.palm[0], D.palm[5], D.palm.slice(8).sort((a, b) => b[2] - a[2])[0]].entries()) if (p) await cek('palmiye', n, p[0], p[1], va.x, va.z, 7.5, 5);
     await koy(va.x, await pg.evaluate(([x, z]) => HT(x, z), [va.x, va.z]) + 3, va.z, .7, .4, 46, va.x + va.r * 1.2, va.z + va.r * 1.2);
     await kare(`${ad}_palmiye_genis`, 1200);
   }
-  if (D.kos[0]) await cek('kos', 0, D.kos[0][0], D.kos[0][1], D.kos[0][0], D.kos[0][1], 2.6, 2.7);
+  if (D.kos[0] && sec('kos')) await cek('kos', 0, D.kos[0][0], D.kos[0][1], D.kos[0][0], D.kos[0][1], 2.6, 2.7);
+  // Dört Mezar: iki mezar (halkanın ortasından ve dışından) ve ortadaki taş; meşale: ilk ikisi; mesa sütunları
+  if (sec('mezar') && D.mzc) {
+    for (const [n, p] of D.mezar.filter(m => m[2] < 9).slice(0, 2).entries()) await cek('mezar', n, p[0], p[1], D.mzc[0], D.mzc[1], 2.2, 2.6);
+    await cek('mezartas', 0, D.mzc[0], D.mzc[1], D.mzc[0], D.mzc[1] + 1, 2.6, 1.2);
+    await koy(D.mzc[0], await pg.evaluate(([x, z]) => HT(x, z), D.mzc) + 1.5, D.mzc[1], .7, .45, 26, D.mzc[0] + 2, D.mzc[1] + 2); await kare(`${ad}_mezar_genis`, 1200);
+  }
+  if (sec('mesale')) for (const [n, p] of D.mesale.slice(0, 2).entries()) await cek('mesale', n, p[0], p[1], p[0], p[1] + 1, 2.4, 1);
+  if (sec('mesasutun')) for (const [n, p] of D.mesasutun.slice(0, 3).entries()) await cek('mesasutun', n, p[0], p[1], p[0], p[1] + 1, 3.4, 1.4);
+  // tapınak sütunları (alt basamağın üstünde, 1.7): dışarıdan bakılır (ortadan bakınca kamera tapınağın içinde kalır); kahraman basamakta
+  const tp = D.lm.find(l => l.t == 'temple');
+  if (tp && sec('sutun')) {
+    const c = Math.cos(tp.ry), s = Math.sin(tp.ry), y0 = await pg.evaluate(([x, z]) => HT(x, z), [tp.x, tp.z]);
+    for (const [n, [x, z]] of [[-5.4, 5.4], [5.4, 5.4], [-5.4, -5.4], [5.4, -5.4]].entries()) {
+      const px = tp.x + x * c + z * s, pz = tp.z - x * s + z * c, a = Math.atan2(px - tp.x, pz - tp.z) + .5, kx = tp.x + (x * c + z * s) * .72, kz = tp.z + (-x * s + z * c) * .72;
+      await koy(px, y0 + 3, pz, a, .2, 8, kx, kz); await pg.evaluate(([x, y, z]) => { if (H && H.g) H.g.position.set(x, y, z); }, [kx, y0 + 1.9, kz]);
+      await kare(`${ad}_sutun${n}_1`);
+    }
+    await koy(tp.x, y0 + 3, tp.z, tp.ry + .6, .35, 26, tp.x, tp.z + 40); await kare(`${ad}_sutun_genis`, 1200);
+  }
   await pg.evaluate(() => { S = 'play'; window.__kam = null; });
 }
 fs.writeFileSync(`${out}/rapor.json`, JSON.stringify(rapor, null, 1));
