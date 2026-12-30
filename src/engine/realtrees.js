@@ -287,8 +287,8 @@ export function rockMaps(kind) {
   const key = 'rock' + kind;
   if (RC[key]) return RC[key];
   const S = 256, [c, x] = canvas(S, S), [cb, xb] = canvas(S, S), im = x.createImageData(S, S), ib = xb.createImageData(S, S),
-    base = kind == 'red' ? [168, 92, 64] : kind == 'dark' ? [78, 76, 88] : [116, 112, 112],
-    dark = kind == 'red' ? [92, 44, 30] : kind == 'dark' ? [36, 34, 42] : [58, 56, 58],
+    base = kind == 'red' ? [146, 92, 82] : kind == 'dark' ? [78, 76, 88] : [116, 112, 112],
+    dark = kind == 'red' ? [76, 44, 46] : kind == 'dark' ? [36, 34, 42] : [58, 56, 58],
     moss = [78, 122, 60];
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
     const u = i / S, v = j / S,
