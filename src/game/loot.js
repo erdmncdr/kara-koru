@@ -28,7 +28,7 @@ const SPEC = {
 // parlama ve kenar ışığı matcap'ten gelir (ortam haritası gerekmez). matcap(gölge, orta, açık, parlama, kenar); renk: doku çarpanı
 const MODEL_MAT = {
   xp: { mc: [0x6f8f96, 0xd6ecee, 0xffffff, 0xffffff, 0xffffff], renk: [1.5, 1.3, 1.25] },
-  au: { mc: [0x8a6a4a, 0xe6dcc8, 0xffffff, 0xffffff, 0xfff4d8], renk: [1.2, 1.85, 1.15] } // yeşil kanal yukarı: doku turuncuya kaçıyordu, altın sarısı,
+  au: { mc: [0x8a6a4a, 0xe6dcc8, 0xffffff, 0xffffff, 0xfff4d8], renk: [1.2, 1.85, 1.15] }, // yeşil kanal yukarı: doku turuncuya kaçıyordu, altın sarısı
   sv: { mc: [0x55606e, 0xc4ccd6, 0xffffff, 0xffffff, 0xffffff], renk: [1, 1, 1] },
   hl: { mc: [0x4a2a30, 0xb89a9e, 0xffffff, 0xffffff, 0xffe6ea], renk: [1.3, 1.6, 1.6] },
   ky: { mc: [0x6a5a4a, 0xdcd2c4, 0xffffff, 0xffffff, 0xfff0d0], renk: [1.9, 1.7, 1.3] }
