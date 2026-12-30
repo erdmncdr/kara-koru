@@ -108,7 +108,7 @@ export const HARITA = [
   { k: /^tomb0$/, model: MEZAR, boy: 1 },
   { k: /^tomb1$/, model: MEZAR, boy: 1 },
   { k: /^tomb2$/, model: MEZAR, boy: 1, yer: .15 }, // eski ağın gömülü taban levhası vardı
-  { k: /^fence$/, model: ['h_cit'], gen: 1, boy: 1, yari: 1 }, // model çift sıra çıkmış (dört direk, on çubuk): ön sırası kullanılır
+  { k: /^fence$/, model: ['h_cit'], gen: 1, boy: 1 }, // Meshy'de yeniden üretildi (tek sıra); Tripo çıktısı çift sıraydı
   { k: /^lantern$/, model: ['h_fener'], boy: 1, tut: { m: [.18, .52, -.01], e: [.55, 1.88, 0] } },
   { k: /^agave$/, model: ['h_agave'], gen: 1, boy: 1 },
   { k: /^cactus$/, model: ['h_kaktus'], boy: 1 },
