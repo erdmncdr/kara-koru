@@ -857,7 +857,7 @@ export function ebFx(b, dt) {
 // ---- ganimet geometrileri ve malzemeleri
 // 64 px matcap: sol üstten ışık, dar parlama, kenar ışığı. Sahne ışığından bağımsızdır (gece de okunur),
 // en parlak değeri 1'i aşmaz; yani ışıma eşiğinin (BLOOM_TH) altında kalır, beyaza patlamaz.
-function matcap(sh, mid, hi, spec, rim) {
+export function matcap(sh, mid, hi, spec, rim) {
   const N = 64,
     c = document.createElement('canvas');
   c.width = c.height = N;
