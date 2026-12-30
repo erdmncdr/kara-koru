@@ -16,7 +16,7 @@ import { MODELS } from '../geo/models.js';
 import { MAPGEN } from './mapgen.js';
 import { MAPM } from './mapm.js';
 import { BIO, WG, addObs, gridAdd, pad } from './terrain.js';
-import { glbProp } from '../engine/glbprop.js';
+import { glbProp, haritaInst } from '../engine/glbprop.js';
 
 export let WTEX, CLTEX, P2h;
 
@@ -429,11 +429,14 @@ export function vegInst(geo, arr, fn, cols, cast, small) {
       im.setColorAt(i, c);
     });
     if (!THREE.Sphere) im.frustumCulled = false;
+    else im.boundingSphere = g.boundingSphere; // örnekli ağın kendi küresi: boş kalırsa three onu parça küresini her örnekle çarparak türetir, parça hiç kırpılmaz
     im.castShadow = !!cast;
     im.receiveShadow = true;
     WG.add(im);
     last = im;
     if (small && g.boundingSphere) $G.SMV.push(im);
+    // yeni modeli olan tür (kaya, mezar taşı, çit, fener, agav): model inince geometri ve malzeme yerinde değişir
+    haritaInst(im, small && g.boundingSphere ? y => $G.SMV.push(y) : null);
   }
   return last;
 }
