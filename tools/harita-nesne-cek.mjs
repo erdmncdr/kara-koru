@@ -31,11 +31,12 @@ const koy = (x, z, yw, pt, cd) => pg.evaluate(([x, z, yw, pt, cd]) => {
 const kare = async (ad, bekle = 1200) => { await sleep(bekle); await pg.screenshot({ path: `${out}/${ad}.png` }); };
 // türler: [ad, eski geometrinin anahtarı]
 const TUR = [
-  [['kaya', /^rk_moss1$/], ['kayabuyuk', /^rk_moss7$/], ['kutuk', /^stump$/], ['mantar', /^msh0$/]],
-  [['kaya', /^rk_red1$/], ['kayabuyuk', /^rk_red7$/], ['kayadere', /^rk_red3$/], ['cikinti', /^outcrop$/], ['kule', /^spire1$/], ['agav', /^agave$/], ['kemik0', /^bone0$/], ['kemik1', /^bone1$/]],
-  [['kaya', /^rk_dark1$/], ['kayabuyuk', /^rk_dark7$/], ['mezar0', /^tomb0$/], ['mezar1', /^tomb1$/], ['mezar2', /^tomb2$/], ['cit', /^fence$/], ['fener', /^lantern$/], ['mantar', /^msh0$/], ['kemik0', /^bone0$/], ['kemik1', /^bone1$/]]
+  [['kaya', /^rk_moss1$/], ['kayabuyuk', /^rk_moss7$/], ['kutuk', /^stump$/], ['mantar', /^msh0$/], ['kuruagac', /^rt_dead1$/], ['isikmantar', /^msh1$/], ['billur', /^cry$/]],
+  [['kaya', /^rk_red1$/], ['kayabuyuk', /^rk_red7$/], ['kayadere', /^rk_red3$/], ['cikinti', /^outcrop$/], ['kule', /^spire1$/], ['agav', /^agave$/], ['kemik0', /^bone0$/], ['kemik1', /^bone1$/], ['kuruagac', /^rt_dead1$/], ['kuruagac4', /^rt_dead4$/]],
+  [['kaya', /^rk_dark1$/], ['kayabuyuk', /^rk_dark7$/], ['mezar0', /^tomb0$/], ['mezar1', /^tomb1$/], ['mezar2', /^tomb2$/], ['cit', /^fence$/], ['fener', /^lantern$/], ['mantar', /^msh0$/], ['kemik0', /^bone0$/], ['kemik1', /^bone1$/], ['kuruagac', /^rt_dead1$/], ['kuruagac4', /^rt_dead4$/]]
 ];
-const EGIM = /^(kutuk|mantar|kemik0|kemik1)$/;
+const EGIM = /^(kutuk|mantar|kemik0|kemik1|kuruagac|kuruagac4)$/;
+const SEC = process.env.TUR ? new RegExp(process.env.TUR) : null; // TUR=kuruagac: yalnız bu türlerin yakın kareleri (döküm hepsinin)
 const rapor = {};
 for (const [i, ad] of [[0, 'koru'], [1, 'bozkir'], [2, 'mezarlik']]) {
   if (i) {
@@ -71,13 +72,14 @@ for (const [i, ad] of [[0, 'koru'], [1, 'bozkir'], [2, 'mezarlik']]) {
     const [x, , z, s, ry] = y, boy = ((e.kutu[1][1] - e.kutu[0][1]) || 9) * s, gen = (Math.max(e.kutu[1][0] - e.kutu[0][0], e.kutu[1][2] - e.kutu[0][2]) || 3.1) * s;
     const cd = Math.min(16, Math.max(4.5, Math.max(boy, gen) * 1.5 + 2)), yan = gen / 2 + 1.1;
     // oyuncu nesnenin yanında (bakışa dik), kamera nesnenin önünde: iki açı (ön ve yandan-arkadan)
-    if (!process.env.HIZ) for (const [n, a] of [[1, ry], [2, ry + 2.3]]) {
+    const cekme = process.env.HIZ || SEC && !SEC.test(tad);
+    if (!cekme) for (const [n, a] of [[1, ry], [2, ry + 2.3]]) {
       await koy(x + Math.cos(a) * yan, z - Math.sin(a) * yan, a, .28, cd);
       await kare(`${ad}_${tad}_${n}`, 900);
     }
     R0.tur[tad].ornekYeri = [+x.toFixed(1), +z.toFixed(1), +s.toFixed(2)];
     // yamaçtaki örnek (EGIM'deki türler): zemini en eğimli yerdeki örnek, tabanın yere oturuşu için tek kare
-    if (!process.env.HIZ && EGIM.test(tad)) {
+    if (!cekme && EGIM.test(tad)) {
       const eg = await pg.evaluate(L => L.map(p => Math.hypot(HT(p[0] + .6, p[2]) - HT(p[0] - .6, p[2]), HT(p[0], p[2] + .6) - HT(p[0], p[2] - .6)) / 1.2), e.yer);
       const j = eg.indexOf(Math.max(...eg)), [ex, , ez, es, ery] = e.yer[j];
       await koy(ex + Math.cos(ery) * yan, ez - Math.sin(ery) * yan, ery, .2, cd);

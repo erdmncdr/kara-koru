@@ -42,7 +42,9 @@ export function __init_6() {
     // yeni modeli olan parça (engine/glbprop.js SIMGE): geometrisi yapının birleşik ağına girmez, yp listesinde ayrı döner. Model inince
     // onun yerine model çizilir, inmezse bu geometri (world/build.js placeLM). x, y, z: tabanının yapı içindeki yeri; ry: y dönüşü
     // (modelin önü +z: ortaya bakan yüz, kapı). Rastgele sayı sırası ve c listesi (engel, ödül) değişmez.
-    const yp = (m, g, x, y, z, ry, h) => ({ m, g, x, y, z, ry, h }); // h: parçanın boyu (verilmezse geometrisinin tepesinden)
+    // kırık sütun modelinin dokusu sarı kumtaşı: gri tapınakta griye, kızıl mesada kızıla çekilir
+    const SUTUN_GRI = [.5, .72, 1.4], SUTUN_KIZIL = [1, .8, .68];
+    const yp = (m, g, x, y, z, ry, h, c) => ({ m, g, x, y, z, ry, h, c }); // h: parçanın boyu (verilmezse geometrisinin tepesinden); c: renk çarpanı
     // taş blok: yuvarlatılmış kutu, gürültülü, üstü yosunlu
     function blk(w, h, d, base, sd, o = {}) {
       const b = Math.min(w, h, d) * (o.bv || .13),
@@ -175,7 +177,8 @@ export function __init_6() {
       const S = 0x7d7c86,
         MO = 0x5a7a3e,
         g = [],
-        c = [];
+        c = [],
+        par = [];
       const tier = (cx, cz, W, y0, y1, nb) => {
         const s = W / nb;
         for (let i = 0; i < nb; i++) for (let j = 0; j < nb; j++) g.push(at(blk(s - .07, y1 - y0 + rn(-.04, .08), s - .07, S, i * 7 + j * 3 + y0, {
@@ -207,7 +210,8 @@ export function __init_6() {
       stp(2, .3, 3.4, 5.1);
       [[-5.4, 5.4, 0], [5.4, 5.4, 1], [-5.4, -5.4, 1], [5.4, -5.4, 0]].forEach(([x, z, b], i) => {
         const h = b ? rn(1.2, 1.9) : 2.8;
-        g.push(at(pillar(h, .45, 0x8a8994, i, b, MO), x, 1.7, z));
+        // sütun ayrı parça: kırık sütun modeli (SIMGE h_sutun); her biri başka yüzünü gösterir. Kumtaşı doku gri tapınağa çekilir
+        par.push(yp('h_sutun', at(pillar(h, .45, 0x8a8994, i, b, MO), x, 1.7, z), x, 1.7, z, i * 1.9, h, SUTUN_GRI));
         c.push({
           o: [x, z, .65, 1.7 + h]
         });
@@ -238,7 +242,8 @@ export function __init_6() {
       });
       return {
         g: merge(g),
-        c
+        c,
+        yp: par
       };
     }
     function stones(o) {
@@ -627,10 +632,10 @@ export function __init_6() {
           p: [x, -h2 + T, 1.05, 1.6, h]
         });
       }
-      g.push(lathe([[1.1, .9], [1.25, .85], [1.25, 0], [0, 0]], (x, y, z) => shade(hex(A2), .85 + .15 * Math.sin(Math.atan2(z, x) * 10)), 16, {
+      // kuyu ayrı parça: çıkrıklı kuyu modeli (SIMGE h_kuyu); engel aynı
+      const kuyu = yp('h_kuyu', merge(lathe([[1.1, .9], [1.25, .85], [1.25, 0], [0, 0]], (x, y, z) => shade(hex(A2), .85 + .15 * Math.sin(Math.atan2(z, x) * 10)), 16, {
         res: 1
-      }));
-      g.push(at(ellip(1, .05, 1, 0x1a2a3a), 0, .82, 0));
+      }), at(ellip(1, .05, 1, 0x1a2a3a), 0, .82, 0)), 0, 0, 0, .6, .9);
       c.push({
         o: [0, 0, 1.3, 1]
       });
@@ -649,7 +654,8 @@ export function __init_6() {
       });
       return {
         g: merge(g),
-        c
+        c,
+        yp: [kuyu]
       };
     }
     function kurgan(o) {
@@ -670,7 +676,8 @@ export function __init_6() {
           o: [x, z, 1, 1.5]
         });
       }
-      g.push(at(stela(2.6, 0x9a7a68, 1), 0, o.topY || 6.5, 0));
+      // tepedeki taş ayrı parça: dikili taş modeli (SIMGE h_menhir)
+      const tas = yp('h_menhir', at(stela(2.6, 0x9a7a68, 1), 0, o.topY || 6.5, 0), 0, o.topY || 6.5, 0, 0, 2.88);
       c.push({
         o: [0, 0, .6, (o.topY || 6.5) + 2.6]
       }, {
@@ -680,14 +687,20 @@ export function __init_6() {
       return {
         g: merge(g),
         c,
-        abs: 1
+        abs: 1,
+        yp: [tas]
       };
     }
     function skeleton(o) {
+      // omurga ve kuyruk eski hâliyle kalır (omurga yürünen basamak); kafa ve kaburgalar modelden çizilince (o.fil) rengi modelin
+      // sıcak fildişine çekilir, Mezarlık'ta (o.gece) modellerin gece çarpanıyla aynı tona iner: iskelet tek yaratık gibi okunsun
       const B = 0xd8cdb2,
         g = [],
         c = [],
-        bc = (x, y, z) => shade(hex(B), .82 + .2 * fbm(x * 2, y * 2, z * 2, 2));
+        kb = [],
+        FIL = o.fil ? o.gece ? [.72, .66, .62] : [.92, .82, .66] : null,
+        bc0 = (x, y, z) => shade(hex(B), .82 + .2 * fbm(x * 2, y * 2, z * 2, 2)),
+        bc = FIL ? (x, y, z) => shade(FIL, .86 + .28 * fbm(x * 2, y * 2, z * 2, 2)) : bc0;
       for (let x = -11; x <= 12; x += 1.5) g.push(at(blob(.75, bc, {
         amp: .2,
         fr: 2,
@@ -700,10 +713,11 @@ export function __init_6() {
         rad: 8,
         seg: 5
       }));
-      for (let x = -7; x <= 7; x += 2.3) for (const s of [-1, 1]) g.push(limb([[x, 6.1, s * .5], [x + .2, 6, s * 3.2], [x + .5, 4.2, s * 5.4], [x + .6, 1.6, s * 6.2], [x + .4, -.4, s * 6]], [[0, .42, .42], [.5, .32, .32], [1, .2, .2]], bc, {
+      // kaburgalar ayrı parça: dev kaburga modeli (SIMGE h_kaburga; ağ eski eğriye bükülür, ayağı eski ayak engelinde: yerel x + .4, ±6)
+      for (let x = -7; x <= 7; x += 2.3) for (const s of [-1, 1]) kb.push(yp('h_kaburga', limb([[x, 6.1, s * .5], [x + .2, 6, s * 3.2], [x + .5, 4.2, s * 5.4], [x + .6, 1.6, s * 6.2], [x + .4, -.4, s * 6]], [[0, .42, .42], [.5, .32, .32], [1, .2, .2]], bc0, {
         rad: 8,
         seg: 4
-      })), c.push({
+      }), x + .4, 0, 0, -s * Math.PI / 2, 6.5)), c.push({
         o: [x + .4, s * 6, .55, 2]
       });
       // kafa (boynuzları ve dişleriyle) ayrı parça: yeni modelle çizilir (engine/glbprop.js SIMGE h_kafatasi); kaburgalar ve omurga kalır
@@ -712,7 +726,7 @@ export function __init_6() {
         const d = Math.hypot(z - 1.3, y - .6),
           d2 = Math.hypot(z + 1.3, y - .6);
         if (x > 1.5 && (d < .7 || d2 < .7)) return hex(0x1a1410);
-        return bc(x, y, z);
+        return bc0(x, y, z);
       }, {
         amp: .12,
         fr: 1,
@@ -721,10 +735,10 @@ export function __init_6() {
         sy: .9,
         sz: .9
       }), 15, 4.6, 0));
-      for (const s of [-1, 1]) kf.push(limb([[14, 6.5, s * 1.4], [13, 8.5, s * 2.6], [11.5, 9.6, s * 2.4], [10.5, 9.2, s * 1.8]], [[0, .45, .45], [1, .08, .08]], bc, {
+      for (const s of [-1, 1]) kf.push(limb([[14, 6.5, s * 1.4], [13, 8.5, s * 2.6], [11.5, 9.6, s * 2.4], [10.5, 9.2, s * 1.8]], [[0, .45, .45], [1, .08, .08]], bc0, {
         rad: 8,
         seg: 4
-      }), limb([[17.2, 2.8, s * .9], [18.5, 2.3, s * 1.1], [19.2, 3.2, s * 1]], [[0, .22, .22], [1, .04, .04]], bc, {
+      }), limb([[17.2, 2.8, s * .9], [18.5, 2.3, s * 1.1], [19.2, 3.2, s * 1]], [[0, .22, .22], [1, .04, .04]], bc0, {
         rad: 6,
         seg: 3
       }));
@@ -747,7 +761,7 @@ export function __init_6() {
       return {
         g: merge(g),
         c,
-        yp: [yp('h_kafatasi', merge(kf), 15, 0, 0, 0, 7.1)]
+        yp: [yp('h_kafatasi', merge(kf), 15, 0, 0, 0, 7.1), ...kb]
       };
     }
     function palm(sd) {
@@ -802,7 +816,9 @@ export function __init_6() {
         const a = i * 3.1 + .8,
           x = Math.cos(a) * (o.r + 5),
           z = Math.sin(a) * (o.r + 5);
-        g.push(at(sheet(4, 4, (u, v) => [(u - .5) * 3.6, 2.6 - .25 * Math.sin(u * Math.PI) + (v - .5) * .6, (v - .5) * 3.2], (x2, y, z2, u, v) => Math.floor(u * 6) % 2 ? hex(0xc8a060) : hex(0x8a3a24)), x, 0, z), ...[[-1.7, -1.5], [1.7, -1.5], [-1.7, 1.5], [1.7, 1.5]].map(([a2, b2]) => log([x + a2, 0, z + b2], [x + a2, 2.5, z + b2], .06, 0x5a4030)));
+        // gölgelik ayrı parça: göçer gölgeliği modeli (SIMGE h_golgelik); açık yüzü (kilim ve çuvallar) suya bakar, engel aynı.
+        // Eski gölgeliğin tabanı su düzeyindeydi (kıyıda yarısı toprağın içinde): model, palmiyeler gibi, toprağa konur
+        par.push(yp('h_golgelik', merge([at(sheet(4, 4, (u, v) => [(u - .5) * 3.6, 2.6 - .25 * Math.sin(u * Math.PI) + (v - .5) * .6, (v - .5) * 3.2], (x2, y, z2, u, v) => Math.floor(u * 6) % 2 ? hex(0xc8a060) : hex(0x8a3a24)), x, 0, z), ...[[-1.7, -1.5], [1.7, -1.5], [-1.7, 1.5], [1.7, 1.5]].map(([a2, b2]) => log([x + a2, 0, z + b2], [x + a2, 2.5, z + b2], .06, 0x5a4030))]), x, o.H ? Math.max(0, o.H(x, z) - .05) : 0, z, Math.atan2(-Math.cos(a), -Math.sin(a)), 2.9));
         c.push({
           o: [x, z, 2, 2.6],
           yr: 1
@@ -887,11 +903,13 @@ export function __init_6() {
       RS = o.seed || 43;
       const g = [],
         c = [],
+        par = [],
         top = o.topY || 12;
       for (let i = 0; i < 3; i++) {
         const a = i / 3 * 6.283 + rn(0, 1),
           d = o.r * .45;
-        g.push(at(pillar(rn(1.4, 3), .45, 0xb07a52, i, i > 0), Math.cos(a) * d, top, Math.sin(a) * d));
+        const h = rn(1.4, 3);
+        par.push(yp('h_sutun', at(pillar(h, .45, 0xb07a52, i, i > 0), Math.cos(a) * d, top, Math.sin(a) * d), Math.cos(a) * d, top, Math.sin(a) * d, i * 1.9, h, SUTUN_KIZIL));
         c.push({
           o: [Math.cos(a) * d, Math.sin(a) * d, .6, top + 3]
         });
@@ -910,7 +928,8 @@ export function __init_6() {
       return {
         g: merge(g),
         c,
-        abs: 1
+        abs: 1,
+        yp: par
       };
     }
     // ---------- sunaklar ve sıçrama pedi
