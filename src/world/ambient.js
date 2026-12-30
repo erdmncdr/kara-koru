@@ -7,14 +7,14 @@ import { sfx, sfxAt } from '../audio/engine.js';
 import { toast } from '../core/helpers.js';
 import { cl, rn } from '../core/util.js';
 import { lin, setLin } from '../engine/color.js';
-import { HALO, RIMU, cam, dl, glow, hemi, sc, sp, toBG } from '../engine/renderer.js';
+import { HALO, RIMU, cam, dl, glow, hemi, sc, toBG } from '../engine/renderer.js';
 import { VFX, puff } from '../engine/vfx.js';
 import { drop } from '../game/objects.js';
 import { GEO } from '../geo/geo.js';
 import { MODELS } from '../geo/models.js';
 import { WTEX, buildMap } from './build.js';
 import { MAPGEN } from './mapgen.js';
-import { BIO, FN, WG, paintSky } from './terrain.js';
+import { BIO, FN, WG, geceMi, paintSky } from './terrain.js';
 
 export let pl, gPot;
 
@@ -27,7 +27,6 @@ export function __init_26() {
 }
 
 export function mapUpd(dt) {
-  if ($G.stars) $G.stars.material.opacity = (BIO[$G.BI].starA == null ? .85 : BIO[$G.BI].starA) * (.85 + .15 * Math.sin($G.T * 1.7)); // yıldız parıltısı
   if (!$G.MAP) return;
   $G.smvT -= dt;
   if ($G.smvT <= 0 && typeof cam != 'undefined') {
@@ -121,10 +120,6 @@ export function mapUpd(dt) {
   } else if ($G.WISP) {
     for (const w of $G.WISP) if (w.g) sc.remove(w.g);
     $G.WISP = null;
-  }
-  for (const c of $G.CLOUDS) {
-    c.position.x += dt * 2.2;
-    if (c.position.x > 340) c.position.x = -340;
   }
   if (!pl) return;
   // yapraklar / toz
@@ -301,39 +296,21 @@ export function buildWorld(bi) {
   setLin(dl.color, B.sun);
   dl.intensity = B.sunI * Math.PI;
   buildMap(bi);
+  // bulutlar artık gök gölgelendiricisinde (world/gok.js): harita kurulumunun eklediği 16 bulut levhası (16 çizim çağrısı) kaldırılır
+  for (const c of $G.CLOUDS) {
+    WG.remove(c);
+    c.material.dispose();
+  }
+  $G.CLOUDS.length = 0;
   paintSky(B);
   if ($G.GRP && $G.GRP.uniforms.uTint) $G.GRP.uniforms.uTint.value.fromArray(B.tint || [1, 1, 1]);
-  if ($G.moonM) $G.moonM.visible = $G.moonG.visible = !!B.moon;
-  setLin($G.sunM.material.color, B.disc);
+  if ($G.moonM) $G.moonM.visible = !!B.moon && !geceMi(B); // gece diyarında ışık kaynağı dolunaydır; ikinci bir ay (hilal) çizilmez
   setLin($G.FF.material.color, B.mote);
 }
 
 export function __init_27() {
-  $G.sunM = sp(new THREE.MeshBasicMaterial({
-    color: 0xff8a3a,
-    fog: false
-  }), 34, 0, 0, 0);
-  {
-    const g = new THREE.BufferGeometry(),
-      pp = [];
-    for (let i = 0; i < 500; i++) {
-      const a = rn(0, 6.28),
-        e = rn(.15, 1.4);
-      pp.push(Math.cos(a) * Math.cos(e) * 380, Math.sin(e) * 380, Math.sin(a) * Math.cos(e) * 380);
-    }
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3));
-    $G.stars = new THREE.Points(g, new THREE.PointsMaterial({
-      color: 0xffffff,
-      size: 2.6,
-      fog: false,
-      map: HALO,
-      transparent: true,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending
-    }));
-    sc.add($G.stars);
-  }
-  // hilal: kanvas doku, arkasında yumuşak hale; Koru ve Mezarlık'ta görünür
+  // güneş tekeri, halesi, yıldızlar ve ay halesi gök gölgelendiricisinde çizilir (world/gok.js); burada yalnız hilal levhası var
+  // hilal: kanvas doku; alacakaranlık diyarında (Kara Koru) görünür
   {
     const cv = document.createElement('canvas');
     cv.width = cv.height = 128;
@@ -358,7 +335,6 @@ export function __init_27() {
     }));
     $G.moonM.scale.set(30, 30, 1);
     sc.add($G.moonM);
-    $G.moonG = glow(0xb8c4f0, 95, sc, .22);
   }
   $G.ffp = new Float32Array(FN * 3);
   $G.ffo = Array.from({
