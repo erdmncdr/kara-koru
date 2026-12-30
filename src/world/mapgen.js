@@ -407,16 +407,16 @@ export function __init_5() {
         bed: hx(0x4a5a4a),
         snow: hx(0x8a8e80)
       } : {
-        g1: hx(0xc08a5c),
-        g2: hx(0xd09a68),
-        g3: hx(0xb07850),
-        fl: hx(0x8a4a32),
-        dirt: hx(0xa86c48),
-        sand: hx(0xd8b080),
-        rock: hx(0x9a5a40),
-        rock2: hx(0x7a4230),
-        bed: hx(0x6a3a2a),
-        snow: hx(0xb08060)
+        g1: hx(0x966c54),
+        g2: hx(0xa67c5e),
+        g3: hx(0x865c48),
+        fl: hx(0x683e34),
+        dirt: hx(0x8a6450),
+        sand: hx(0xc2a27e),
+        rock: hx(0x94605a),
+        rock2: hx(0x6a4044),
+        bed: hx(0x5c3a34),
+        snow: hx(0xb49484)
       };
       for (let j = 0; j < NN; j++) for (let i = 0; i < NN; i++) {
         const k = j * NN + i,
@@ -446,7 +446,7 @@ export function __init_5() {
           c = mx3(c, P.rock2, sm(.3, .7, fb(x / 36, z / 36, 2, sd + 46)) * .3); // koyu kaya döşemesi
           if (M.FZ) {
             const cd = Math.abs(z - M.FZ[i]) / Math.sqrt(1 + M.FS[i] * M.FS[i]);
-            if (cd < 10) c = mx3(c, [.5, .33, .2], .55 * (1 - cd / 10)); // kanyon tabanı: kuru dere yatağı
+            if (cd < 10) c = mx3(c, [.42, .3, .24], .55 * (1 - cd / 10)); // kanyon tabanı: kuru dere yatağı
           }
         }
         const pm = M.PM[k];

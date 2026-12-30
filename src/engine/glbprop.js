@@ -95,7 +95,9 @@ export const glbPot = inst => glbInst(inst, 'comlek');
 // Yeni model eklemek: dosyayı src/assets/model'e koy, adını ilgili satırın model listesine ekle (yeni tür için yeni satır).
 const MEZAR = ['h_mezar1', 'h_mezar2'];
 // model rengi çarpanı: Mezarlık gecesinde kumtaşı mezarlar ve doygun mavi kaya sırıtıyordu (eski taşlar koyu griydi)
-const HRENK = { h_mezar1: [.5, .54, .66], h_mezar2: [.5, .54, .66], h_kaya3: [.42, .42, .46] };
+const HRENK = { h_mezar1: [.5, .54, .66], h_mezar2: [.5, .54, .66], h_kaya3: [.42, .42, .46],
+  // Kızıl Bozkır kayaları: doygun turuncu doku zeminle ve düşmanlarla yarışıyordu; koyu, hafif mora çalan kızıl
+  h_kaya2: [.62, .64, .84], h_kayakule: [.68, .68, .86] };
 export const HARITA = [
   { k: /^rk_moss(?!7)/, model: ['h_kaya1'], gen: 1, boy: .9, yer: .15 },
   { k: /^rk_moss7/, model: ['h_kaya1'], gen: 1, boy: .9, yer: .15, ayna: 1 },
