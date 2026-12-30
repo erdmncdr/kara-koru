@@ -7,6 +7,7 @@ import { THREE } from '../engine/three.js';
 import { clamp, rn } from '../core/util.js';
 import { lin, setLin } from '../engine/color.js';
 import { BMc, L, VMAT, bx, cy, envG, gB, glow, mk, sc, sp } from '../engine/renderer.js';
+import { haritaAg } from '../engine/glbprop.js';
 import { MAPM } from './mapm.js';
 
 export let BIO, WG, ck, cell, groundTop, inPlat, FN, skyG, skyD;
@@ -290,16 +291,17 @@ export function pad(x, z) {
   const g = new THREE.Group();
   g.position.set(x, y, z);
   WG.add(g);
-  {
-    const pm = new THREE.Mesh(envG('pad' + $G.BI, () => MAPM.padG($G.BI == 1), 1), VMAT);
-    pm.receiveShadow = true;
-    g.add(pm);
-  }
+  const pmAg = new THREE.Mesh(envG('pad' + $G.BI, () => MAPM.padG($G.BI == 1), 1), VMAT);
+  pmAg.receiveShadow = true;
+  g.add(pmAg);
   const r = mk(ownG(new THREE.RingGeometry(.7, 1.25, 24)), new THREE.MeshBasicMaterial({
     color: 0x9fe8d8,
     side: 2
   }), 0, .37, 0, g);
   r.rotation.x = -Math.PI / 2;
+  // yeni model (engine/glbprop.js HARITA pad): yalnız taşın ağı değişir; modelin üstünde turkuaz sarmal var, düz halka onu örtmesin
+  // diye gizlenir. Parıltı, ışık ve fırlatma (game/update.js) aynı
+  haritaAg(pmAg, () => { r.visible = false; });
   sp(BMc(0x9fe8d8), .25, 0, .45, 0, g);
   glow(0x9fe8d8, 3.2, g).position.y = .7;
 }

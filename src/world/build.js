@@ -214,11 +214,12 @@ export function placeLM(o, M) {
     }
   }
   // simge çevresi canlılığı: tapınak ve dikilitaş meşaleleri, kule ve kervansaray bayrağı, kamp ek ateşi
+  // (kulenin yeni modelinde bayrak direği çatının tepesinde, ortada: oyunun bayrağı oraya dikilir; eski kulede yana kaçıktı)
   if (o.t == 'temple' || o.t == 'obelisk' || o.t == 'caravan') for (let k = 0; k < 4; k++) {
     const a = k / 4 * 6.283 + .785, rr = o.r * .78, gx = cx + Math.cos(a) * rr, gz = cz + Math.sin(a) * rr;
     mkHearth(gx, M.ht(gx, gz), gz, 3);
   }
-  if (o.t == 'tower' || o.t == 'caravan' || o.t == 'camp') mkFlag(cx + (o.t == 'tower' ? 1.2 : o.r * .55), o.t == 'tower' ? y0 + 9.2 : M.ht(cx + o.r * .55, cz + 2), cz + (o.t == 'tower' ? 0 : 2), ds ? 0xb9352a : 0x2a5a8a);
+  if (o.t == 'tower' || o.t == 'caravan' || o.t == 'camp') mkFlag(cx + (o.t == 'tower' ? simgeVar('h_kule') ? 0 : 1.2 : o.r * .55), o.t == 'tower' ? y0 + 9.2 : M.ht(cx + o.r * .55, cz + 2), cz + (o.t == 'tower' ? 0 : 2), ds ? 0xb9352a : 0x2a5a8a);
   $G.ZN.push({
     x: cx,
     z: cz,
@@ -441,7 +442,7 @@ export function vegInst(geo, arr, fn, cols, cast, small) {
     last = im;
     if (small && g.boundingSphere) $G.SMV.push(im);
     // yeni modeli olan tür (kaya, mezar taşı, çit, fener, agav): model inince geometri ve malzeme yerinde değişir
-    haritaInst(im, small && g.boundingSphere ? y => $G.SMV.push(y) : null);
+    haritaInst(im, small && g.boundingSphere ? y => $G.SMV.push(y) : null, $G.BI == 2);
   }
   return last;
 }
@@ -663,14 +664,18 @@ export function buildMap(bi) {
         t: M.ht(p[0], p[1]) + .7 * s
       });
     }, null, true);
+    const dk = [];
     for (const p of pick(14, (x, z) => ok(x, z, 5) && slope(x, z) < .5)) {
       const f = MAPM.fallen(p[0] * 3 | 0),
         a = rn(0, 6.28),
         hb = M.ht(p[0], p[1]);
-      const m = addMesh(GEO.tf(f.g, {
+      const fg = GEO.tf(f.g, {
         r: [0, a, 0],
         t: [p[0], hb - .1, p[1]]
-      }));
+      });
+      // yeni modelle tek örnekli ağ (engine/glbprop.js SIMGE h_devrikkutuk); model yoksa eskisi gibi kütük başına bir ağ
+      if (simgeVar('h_devrikkutuk')) dk.push({ m: 'h_devrikkutuk', g: fg, x: p[0], y: hb - .1, z: p[1], ry: a, w: f.L });
+      else addMesh(fg);
       for (let k = -1; k <= 1; k++) addObs({
         x: p[0] + Math.cos(a) * k * f.L * .33,
         z: p[1] - Math.sin(a) * k * f.L * .33,
@@ -678,6 +683,7 @@ export function buildMap(bi) {
         t: hb + .9
       });
     }
+    if (dk.length) simgeKur(dk, new THREE.Matrix4(), WG, ps => addMesh(GEO.merge(ps.map(p => p.g))));
     vegInst(envG('reed', () => MAPM.reed(1), .4), pick(110, (x, z) => {
       const d = M.flowD(x, z);
       return d > 5 && d < 10 && M.ht(x, z) < 2.2;

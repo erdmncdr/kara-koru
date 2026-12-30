@@ -1,4 +1,4 @@
-// Harita süsleri denetimi (kaya, mezar taşı, çit, fener, agav, kaya kulesi): üç diyarda sabit tohumla her türün merkeze en yakın
+// Harita süsleri denetimi (kaya, mezar taşı, çit, fener, agav, kaya kulesi, kütük, mantar, kemik): üç diyarda sabit tohumla her türün merkeze en yakın
 // örneğinin yanına gidip iki açıdan kare çeker, diyar başına bir geniş kare alır; tür başına örnek ve üçgen sayısını, çizim çağrısını
 // ve 120 karelik ortalama kare süresini yazar. Eski ve yeni derlemede aynı örnekler aynı açıdan çekilir (yer tohumdan gelir).
 // node tools/harita-nesne-cek.mjs <url> <klasör>   (CHROME: Chrome yolu; OLC=1: kare hızı sınırı kalkar, kare süresi çizim yükünü gösterir;
@@ -31,10 +31,11 @@ const koy = (x, z, yw, pt, cd) => pg.evaluate(([x, z, yw, pt, cd]) => {
 const kare = async (ad, bekle = 1200) => { await sleep(bekle); await pg.screenshot({ path: `${out}/${ad}.png` }); };
 // türler: [ad, eski geometrinin anahtarı]
 const TUR = [
-  [['kaya', /^rk_moss1$/], ['kayabuyuk', /^rk_moss7$/]],
-  [['kaya', /^rk_red1$/], ['kayabuyuk', /^rk_red7$/], ['kayadere', /^rk_red3$/], ['cikinti', /^outcrop$/], ['kule', /^spire1$/], ['agav', /^agave$/]],
-  [['kaya', /^rk_dark1$/], ['kayabuyuk', /^rk_dark7$/], ['mezar0', /^tomb0$/], ['mezar1', /^tomb1$/], ['mezar2', /^tomb2$/], ['cit', /^fence$/], ['fener', /^lantern$/]]
+  [['kaya', /^rk_moss1$/], ['kayabuyuk', /^rk_moss7$/], ['kutuk', /^stump$/], ['mantar', /^msh0$/]],
+  [['kaya', /^rk_red1$/], ['kayabuyuk', /^rk_red7$/], ['kayadere', /^rk_red3$/], ['cikinti', /^outcrop$/], ['kule', /^spire1$/], ['agav', /^agave$/], ['kemik0', /^bone0$/], ['kemik1', /^bone1$/]],
+  [['kaya', /^rk_dark1$/], ['kayabuyuk', /^rk_dark7$/], ['mezar0', /^tomb0$/], ['mezar1', /^tomb1$/], ['mezar2', /^tomb2$/], ['cit', /^fence$/], ['fener', /^lantern$/], ['mantar', /^msh0$/], ['kemik0', /^bone0$/], ['kemik1', /^bone1$/]]
 ];
+const EGIM = /^(kutuk|mantar|kemik0|kemik1)$/;
 const rapor = {};
 for (const [i, ad] of [[0, 'koru'], [1, 'bozkir'], [2, 'mezarlik']]) {
   if (i) {
@@ -75,6 +76,14 @@ for (const [i, ad] of [[0, 'koru'], [1, 'bozkir'], [2, 'mezarlik']]) {
       await kare(`${ad}_${tad}_${n}`, 900);
     }
     R0.tur[tad].ornekYeri = [+x.toFixed(1), +z.toFixed(1), +s.toFixed(2)];
+    // yamaçtaki örnek (EGIM'deki türler): zemini en eğimli yerdeki örnek, tabanın yere oturuşu için tek kare
+    if (!process.env.HIZ && EGIM.test(tad)) {
+      const eg = await pg.evaluate(L => L.map(p => Math.hypot(HT(p[0] + .6, p[2]) - HT(p[0] - .6, p[2]), HT(p[0], p[2] + .6) - HT(p[0], p[2] - .6)) / 1.2), e.yer);
+      const j = eg.indexOf(Math.max(...eg)), [ex, , ez, es, ery] = e.yer[j];
+      await koy(ex + Math.cos(ery) * yan, ez - Math.sin(ery) * yan, ery, .2, cd);
+      await kare(`${ad}_${tad}_e`, 900);
+      R0.tur[tad].egimli = [+ex.toFixed(1), +ez.toFixed(1), +es.toFixed(2), +eg[j].toFixed(2)];
+    }
   }
   // geniş kare ve çizim yükü (sabit bakış)
   await koy(14, 14, .6, .45, 14); await kare(`${ad}_genis`, 1500);

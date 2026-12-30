@@ -42,7 +42,7 @@ export function __init_6() {
     // yeni modeli olan parça (engine/glbprop.js SIMGE): geometrisi yapının birleşik ağına girmez, yp listesinde ayrı döner. Model inince
     // onun yerine model çizilir, inmezse bu geometri (world/build.js placeLM). x, y, z: tabanının yapı içindeki yeri; ry: y dönüşü
     // (modelin önü +z: ortaya bakan yüz, kapı). Rastgele sayı sırası ve c listesi (engel, ödül) değişmez.
-    const yp = (m, g, x, y, z, ry) => ({ m, g, x, y, z, ry });
+    const yp = (m, g, x, y, z, ry, h) => ({ m, g, x, y, z, ry, h }); // h: parçanın boyu (verilmezse geometrisinin tepesinden)
     // taş blok: yuvarlatılmış kutu, gürültülü, üstü yosunlu
     function blk(w, h, d, base, sd, o = {}) {
       const b = Math.min(w, h, d) * (o.bv || .13),
@@ -392,9 +392,11 @@ export function __init_6() {
       }, {
         fire: [1.6, T + 1.2, -1.6, 1]
       });
+      // kulenin tamamı tek parça: yeni modelle çizilir (engine/glbprop.js SIMGE h_kule; ölçüler eski döşemeye ve ayak engellerine göre)
       return {
-        g: merge(g),
-        c
+        g: null,
+        c,
+        yp: [yp('h_kule', merge(g), 0, 0, 0, 0, T + 3.9)]
       };
     }
     function bigtree(o) {
@@ -704,7 +706,9 @@ export function __init_6() {
       })), c.push({
         o: [x + .4, s * 6, .55, 2]
       });
-      g.push(at(blob(3, (x, y, z) => {
+      // kafa (boynuzları ve dişleriyle) ayrı parça: yeni modelle çizilir (engine/glbprop.js SIMGE h_kafatasi); kaburgalar ve omurga kalır
+      const kf = [];
+      kf.push(at(blob(3, (x, y, z) => {
         const d = Math.hypot(z - 1.3, y - .6),
           d2 = Math.hypot(z + 1.3, y - .6);
         if (x > 1.5 && (d < .7 || d2 < .7)) return hex(0x1a1410);
@@ -717,7 +721,7 @@ export function __init_6() {
         sy: .9,
         sz: .9
       }), 15, 4.6, 0));
-      for (const s of [-1, 1]) g.push(limb([[14, 6.5, s * 1.4], [13, 8.5, s * 2.6], [11.5, 9.6, s * 2.4], [10.5, 9.2, s * 1.8]], [[0, .45, .45], [1, .08, .08]], bc, {
+      for (const s of [-1, 1]) kf.push(limb([[14, 6.5, s * 1.4], [13, 8.5, s * 2.6], [11.5, 9.6, s * 2.4], [10.5, 9.2, s * 1.8]], [[0, .45, .45], [1, .08, .08]], bc, {
         rad: 8,
         seg: 4
       }), limb([[17.2, 2.8, s * .9], [18.5, 2.3, s * 1.1], [19.2, 3.2, s * 1]], [[0, .22, .22], [1, .04, .04]], bc, {
@@ -742,7 +746,8 @@ export function __init_6() {
       });
       return {
         g: merge(g),
-        c
+        c,
+        yp: [yp('h_kafatasi', merge(kf), 15, 0, 0, 0, 7.1)]
       };
     }
     function palm(sd) {

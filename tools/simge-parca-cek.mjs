@@ -1,7 +1,9 @@
-// Simge yapı parçaları denetimi (dikilitaş, dikili taş, yurt, Ulu Kayın, kervan arabası, kös, palmiye): üç diyarda sabit tohumla
+// Simge yapı parçaları denetimi (dikilitaş, dikili taş, yurt, Ulu Kayın, kervan arabası, kös, palmiye, gözcü kulesi, dev kafatası,
+// yıkık sur, devrik kütük, sıçrama taşı): üç diyarda sabit tohumla
 // her parçanın yanına gidip iki yandan (biri yapının ortasından bakar: yüz ve kapı görünür) yakın kare, yapı başına bir geniş kare çeker.
 // Eski ve yeni derlemede aynı parçalar aynı açıdan çekilir (yerler haritadan ve engel listesinden gelir, yeni koda bağlı değildir).
-// node tools/simge-parca-cek.mjs <url> <klasör>   (CHROME: Chrome yolu; test derlemesi VITE_KOPRU=1; url'ye ?eski eklenirse modeller kapalı)
+// node tools/simge-parca-cek.mjs <url> <klasör>   (CHROME: Chrome yolu; test derlemesi VITE_KOPRU=1; url'ye ?eski eklenirse modeller kapalı;
+// TUR=gozcu|kafatasi gibi bir düzenli ifade verilirse yalnız o yapılar çekilir)
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 const [url, out] = process.argv.slice(2); fs.mkdirSync(out, { recursive: true });
@@ -42,8 +44,12 @@ const TUR = [
   ['yurt', 'camp', 3.8, 6.5, halka(3, 8.6, .5, [0, 1])],
   ['kayin', 'bigtree', 24, 20, [[0, 0]]],
   ['dikilitas', 'obelisk', 10.5, 2.6, halka(3, 5, .5, [0, 1])],
-  ['araba', 'lostcaravan', 2.6, 3.8, [[2, -3]]]
+  ['araba', 'lostcaravan', 2.6, 3.8, [[2, -3]]],
+  ['gozcu', 'tower', 12, 7, [[0, 0]]],
+  ['kafatasi', 'skeleton', 7.5, 8, [[15, 0]]],
+  ['sur', 'wall', 3, 11, [[0, 0]]]
 ];
+const SEC = process.env.TUR ? new RegExp(process.env.TUR) : null; // TUR=gozcu|sur: yalnız bu yapılar (palmiye, kös, kütük, taş her zaman)
 const rapor = {};
 for (const [i, ad] of [[0, 'koru'], [1, 'bozkir'], [2, 'mezarlik']]) {
   if (i) {
@@ -56,11 +62,29 @@ for (const [i, ad] of [[0, 'koru'], [1, 'bozkir'], [2, 'mezarlik']]) {
     lm: MAP.lm.map(o => ({ t: o.t, x: o.x, z: o.z, ry: o.ry || 0, r: o.r })),
     palm: OBS.filter(o => o.r == .45).map(o => [o.x, o.z, o.t]),
     kos: KS.map(k => [k.m.position.x, k.m.position.z]),
+    // devrik kütük: üç engelli (r .55) dizinin ortadaki engeli ve kütüğün yönü; yanında zeminin eğimi
+    kutuk: OBS.filter(o => o.r === .55).reduce((L, o, i, A) => { if (i % 3 == 1 && A[i + 1]) L.push([o.x, o.z, Math.atan2(A[i + 1].x - o.x, A[i + 1].z - o.z), Math.abs(HT(A[i + 1].x, A[i + 1].z) - HT(A[i - 1].x, A[i - 1].z))]); return L; }, []),
+    jp: JP.map(p => [p.x, p.z, p.y]),
     // çizim yükü: dünyadaki ağların üçgeni ve çizim çağrısı
     ucgen: (() => { let u = 0, n = 0; WG.traverse(c => { const g = c.geometry; if (!g || !c.visible) return; n++; u += (g.index ? g.index.count : g.attributes.position.count) / 3 * (c.isInstancedMesh ? c.count : 1); }); return { ucgen: u, ag: n }; })(),
+    // gözcü kulesi modeli: döşemenin üstü (yukarı bakan yüzlerin alan ağırlıklı kotu, yapı tabanına göre; eski basamak 7,25) ve
+    // döşemenin yapı içindeki kapsamı (eski basamak ±2,35)
+    kule: (() => {
+      const o = MAP.lm.find(l => l.t == 'tower'); let ag = null; WG.traverse(c => { if (c.userData.simge == 'h_kule') ag = c; });
+      if (!o || !ag) return null;
+      const m = new ag.matrix.constructor(); ag.getMatrixAt(0, m); const e = m.elements, ps = ag.geometry.attributes.position, ix = ag.geometry.index, y0 = HT(o.x, o.z), cs = Math.cos(o.ry || 0), sn = Math.sin(o.ry || 0);
+      const nk = i => { const x = ps.getX(i), y = ps.getY(i), z = ps.getZ(i), wx = e[0] * x + e[4] * y + e[8] * z + e[12] - o.x, wy = e[1] * x + e[5] * y + e[9] * z + e[13] - y0, wz = e[2] * x + e[6] * y + e[10] * z + e[14] - o.z; return [wx * cs - wz * sn, wy, wx * sn + wz * cs]; };
+      let A = 0, Y = 0, k = [9, -9, 9, -9], ust = -9;
+      for (let i = 0; i < ix.count; i += 3) {
+        const p = [nk(ix.getX(i)), nk(ix.getX(i + 1)), nk(ix.getX(i + 2))], u = p[1].map((v, j) => v - p[0][j]), w = p[2].map((v, j) => v - p[0][j]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], L = Math.hypot(n[0], n[1], n[2]), y = (p[0][1] + p[1][1] + p[2][1]) / 3;
+        for (const q of p) ust = Math.max(ust, q[1]);
+        if (n[1] / L > .95 && y > 6.6 && y < 7.8 && L > .1) { A += L; Y += y * L; for (const q of p) { k[0] = Math.min(k[0], q[0]); k[1] = Math.max(k[1], q[0]); k[2] = Math.min(k[2], q[2]); k[3] = Math.max(k[3], q[2]); } }
+      }
+      return { dosemeUstu: +(Y / A).toFixed(3), dosemeKapsami: k.map(v => +v.toFixed(2)), tepe: +ust.toFixed(2) };
+    })(),
     simge: (() => { const o = {}; WG.traverse(c => { if (c.userData.simge) o[c.userData.simge] = (o[c.userData.simge] || 0) + c.count * c.geometry.index.count / 3; }); return o; })()
   }));
-  rapor[ad] = { ucgen: D.ucgen, simge: D.simge };
+  rapor[ad] = { ucgen: D.ucgen, simge: D.simge, kule: D.kule };
   const cek = async (tad, n, px, pz, cx, cz, boy, en) => {
     const y = await pg.evaluate(([x, z]) => HT(x, z), [px, pz]);
     // ortadan bakış (ortadaki parçada +z'den), sonra dışarıdan çapraz
@@ -71,12 +95,35 @@ for (const [i, ad] of [[0, 'koru'], [1, 'bozkir'], [2, 'mezarlik']]) {
     }
   };
   for (const [tad, tur, boy, en, yer] of TUR) {
-    const o = D.lm.find(l => l.t == tur); if (!o) continue;
-    const c = Math.cos(o.ry), s = Math.sin(o.ry);
-    for (const [n, [x, z]] of yer.entries()) await cek(tad, n, o.x + x * c + z * s, o.z - x * s + z * c, o.x, o.z, boy, en);
-    await koy(o.x, await pg.evaluate(([x, z]) => HT(x, z), [o.x, o.z]) + 2, o.z, .7, .4, o.r * 1.7 + 8, o.x + o.r * .5, o.z + o.r * .5);
-    await kare(`${ad}_${tad}_genis`, 1200);
+    if (SEC && !SEC.test(tad)) continue;
+    // sur haritada birkaç yerde: ilk üçü (b, c ekiyle); öbür yapıların ilki
+    for (const [k, o] of D.lm.filter(l => l.t == tur).slice(0, tur == 'wall' ? 3 : 1).entries()) {
+      const c = Math.cos(o.ry), s = Math.sin(o.ry), ek = k ? 'abc'[k] : '';
+      for (const [n, [x, z]] of yer.entries()) await cek(tad + ek, n, o.x + x * c + z * s, o.z - x * s + z * c, o.x, o.z, boy, en);
+      // sur ve kule yapının ortasında: iki karşı yan daha (surun iki yüzü, kulenin merdiven yüzü)
+      if (tur == 'wall' || tur == 'tower') for (const [n, a] of [[3, o.ry], [4, o.ry + Math.PI]]) {
+        const y = await pg.evaluate(([x, z]) => HT(x, z), [o.x, o.z]);
+        await koy(o.x, y + boy * .4, o.z, a, .15, Math.max(boy, en) * 1.5 + 2, o.x + Math.cos(a) * 4.5, o.z - Math.sin(a) * 4.5);
+        await kare(`${ad}_${tad}${ek}_${n}`);
+      }
+      // kule: kahraman döşemede (basamağın üstü tabandan 7,25), merdiven yüzünden ve çaprazdan yakın kare
+      if (tur == 'tower') for (const [n, a] of [[5, o.ry + .5], [6, o.ry + 2.4]]) {
+        const y = await pg.evaluate(([x, z]) => HT(x, z), [o.x, o.z]);
+        await koy(o.x, y + 7.6, o.z, a, .2, 9, o.x, o.z);
+        await pg.evaluate(([x, y, z]) => { if (H && H.g) H.g.position.set(x, y, z); }, [o.x + .8, y + 7.25 + .2, o.z + .8]);
+        await kare(`${ad}_${tad}${ek}_${n}`);
+      }
+      await koy(o.x, await pg.evaluate(([x, z]) => HT(x, z), [o.x, o.z]) + 2, o.z, .7, .4, o.r * 1.7 + 8, o.x + o.r * .5, o.z + o.r * .5);
+      await kare(`${ad}_${tad}${ek}_genis`, 1200);
+    }
   }
+  // devrik kütük: merkeze en yakını ve uçları arasında en çok kot farkı olanı (yamaç); kamera kütüğe dik
+  if (!i && D.kutuk.length) { // yalnız Koru'da (öbür diyarlarda aynı yarıçaplı başka engeller var)
+    const yk = D.kutuk.slice().sort((a, b) => Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]))[0], eg = D.kutuk.slice().sort((a, b) => b[3] - a[3])[0];
+    for (const [n, p] of [yk, eg].entries()) await cek('devrik', n, p[0], p[1], p[0] + Math.cos(p[2]) * 3, p[1] - Math.sin(p[2]) * 3, 1.2, 3.4);
+  }
+  // sıçrama taşı: bir yapınınki (ilk) ve haritaya serpilenlerden biri (son)
+  for (const [n, p] of (D.jp.length > 1 ? [D.jp[0], D.jp[D.jp.length - 1]] : D.jp).entries()) await cek('sicrama', n, p[0], p[1], p[0], p[1] + 1, 1, 3.3);
   const va = D.lm.find(l => l.t == 'oasis');
   if (va) {
     // ilk sekiz engel vahanın kendi palmiyeleri (yapının parçası; eski ve yeni derlemede aynı yerde), sonrakiler çevreye serpilenler

@@ -78,7 +78,7 @@ export function glbInst(inst, k) {
 }
 export const glbPot = inst => glbInst(inst, 'comlek');
 
-// harita süsleri (kaya, mezar taşı, çit, fener, agav): world/build.js vegInst bunları tür başına parça parça örnekli çizer. Model inince
+// harita süsleri (kaya, mezar taşı, çit, fener, agav, kütük, mantar, kemik yığını): world/build.js vegInst bunları tür başına parça parça örnekli çizer. Model inince
 // her parçanın geometrisi ve malzemesi yerinde değişir; örneklerin yeri, dönüşü, ölçeği, rengi, gölgesi ve parça kırpması aynen kalır.
 // Engel, çarpışma, harita işareti eski koddan gelir; buraya bağlı değildir. Yüklenemeyen modelin eski ağı kalır.
 // k: eski geometrinin anahtarı (userData.key). model: dosya adları; birden çoksa her örnek yerine göre birini seçer (haritaSec).
@@ -88,6 +88,10 @@ export const glbPot = inst => glbInst(inst, 'comlek');
 // kutu: eski ağın kutusu yerine kullanılacak ölçü [[x,y,z],[x,y,z]] (eski ağ bozuksa ya da ortası gövdede değilse).
 // orta: modelin (dönüşten sonra) [x,z] noktası kutunun ortasına gelir; verilmezse modelin kutusunun ortası (gövdesi yana kaçık ağaç).
 // tut: modelin [x,y,z] noktası eski ağın [x,y,z] noktasına gelir, ölçek o noktanın yüksekliğinden çıkar (fenerin camı ışığa).
+// en: yatay ölçeğin katı (boya göre; sıçrama taşı eski taş kadar yassı kalsın diye yayılır). gece: Mezarlık'ta örnek rengi çarpanı
+// (build.js'in verdiği örnek rengiyle çarpılır).
+// Modelin ham ağına (dönüşten ve oturtmadan önce) uygulananlar: kes: [[x0,y0,z0,x1,y1,z1], …] ortası bu kutulardan birine düşen
+// üçgenler atılır; bic: (v) => köşe [x,y,z] yerinde değiştirilir (bölgesel esnetme); egik: x ekseninde eğim (radyan).
 // Yeni model eklemek: dosyayı src/assets/model'e koy, adını ilgili satırın model listesine ekle (yeni tür için yeni satır).
 const MEZAR = ['h_mezar1', 'h_mezar2'];
 // model rengi çarpanı: Mezarlık gecesinde kumtaşı mezarlar ve doygun mavi kaya sırıtıyordu (eski taşlar koyu griydi)
@@ -109,7 +113,17 @@ export const HARITA = [
   { k: /^agave$/, model: ['h_agave'], gen: 1, boy: 1 },
   { k: /^cactus$/, model: ['h_kaktus'], boy: 1 },
   // kös davulu (game/features.js mkDrums; tek ağ, haritaAg). Eski ağın kutusu tokmaklar yüzünden öne kaçık: engelin ölçüsü kullanılır
-  { k: /^kos$/, model: ['h_kos'], boy: 1, kutu: [[-1.35, 0, -1.35], [1.35, 2.6, 1.35]] }
+  { k: /^kos$/, model: ['h_kos'], boy: 1, kutu: [[-1.35, 0, -1.35], [1.35, 2.6, 1.35]] },
+  // kütük: eski ağın alt ve üst kapağı yuvarlak (kutusu -.44…1.06): gövdenin ölçüsü kullanılır; kökler engelin dışına taşar, gövde içinde
+  { k: /^stump$/, model: ['h_kutuk'], boy: 1.2, yer: -.15, kutu: [[-.55, 0, -.55], [.55, .74, .55]] },
+  // mantar: Mezarlık'ta örnek rengi zaten koyu gri (build.js); dokulu model gece ışığında kararıp kayboluyordu, gece çarpanı onu
+  // soluk, mavimsi ama seçilir tutar (birden büyük: koyulaştırmaz, açar)
+  { k: /^msh0$/, model: ['h_mantar'], boy: 1.7, yer: -.03, kutu: [[-.35, 0, -.35], [.35, .48, .35]], gece: [1.7, 1.6, 2] },
+  // kemik: eski iki tür (dağınık dört kemik; boynuzlu kafalı öbek) aynı yığını alır, biri aynalı ve dönük, biraz küçük
+  { k: /^bone0$/, model: ['h_kemik'], boy: .8, don: 2.2, ayna: 1, yer: -.03, kutu: [[-.5, 0, -.5], [.5, 1, .5]], gece: [.75, .77, .9] },
+  { k: /^bone1$/, model: ['h_kemik'], boy: 1, yer: -.03, kutu: [[-.5, 0, -.5], [.5, 1, .5]], gece: [.75, .77, .9] },
+  // sıçrama taşı (world/terrain.js pad; tek ağ, haritaAg): üstü eski taşın üstünde (.36), çapı eski taşın çapı (3,3)
+  { k: /^pad\d$/, model: ['h_sicrama'], boy: 1, en: 1.655, kutu: [[-1.65, 0, -1.65], [1.65, .36, 1.65]] }
 ];
 const harP = {}, harH = {}, harG = {}, hM = new T.Matrix4(), hC = new T.Color(), hV = new T.Vector3();
 // model dosyası: bir kez iner; ağ dünya matrisine işlenir, malzeme çift yüzlü (düşük çokgenli ağdaki küçük delikler arkayı göstermesin)
@@ -135,6 +149,8 @@ function haritaGeo(t, m, eski, key) {
   const id = key + '|' + m;
   if (harG[id]) return harG[id];
   const geo = harH[m].geo.clone();
+  if (t.kes || t.bic) haritaBic(geo, t);
+  if (t.egik) geo.rotateX(t.egik);
   if (t.don) geo.rotateY(t.don);
   if (t.ayna) {
     geo.scale(-1, 1, 1);
@@ -156,10 +172,23 @@ function haritaGeo(t, m, eski, key) {
     ox = t.tut.m[0]; oz = t.tut.m[2]; hx = t.tut.e[0]; hz = t.tut.e[2];
   } else if (t.gen) s = Math.max(b0.max.x - b0.min.x, b0.max.z - b0.min.z) / Math.max(1e-4, b1.max.x - b1.min.x, b1.max.z - b1.min.z) * boy;
   else s = h0 / h1 * boy;
-  geo.translate(-ox, -b1.min.y, -oz).scale(s, s, s).translate(hx, b0.min.y + (t.yer || 0) * h0, hz);
+  geo.translate(-ox, -b1.min.y, -oz).scale(s * (t.en || 1), s, s * (t.en || 1)).translate(hx, b0.min.y + (t.yer || 0) * h0, hz);
   geo.computeBoundingSphere();
   geo.userData = eski ? eski.userData : { key }; // anahtar aynı kalır (testler ve tür seçimi)
   return harG[id] = geo;
+}
+// ham ağda üçgen atma (kes) ve köşe oynatma (bic); yüzey yönleri yeniden hesaplanmaz (esnetme küçük, gölgelendirme farkı görünmez)
+function haritaBic(geo, t) {
+  const ps = geo.attributes.position, ix = geo.index, v = [0, 0, 0];
+  if (t.kes && ix) {
+    const kal = [];
+    for (let i = 0; i < ix.count; i += 3) {
+      const a = ix.getX(i), b = ix.getX(i + 1), c = ix.getX(i + 2), x = (ps.getX(a) + ps.getX(b) + ps.getX(c)) / 3, y = (ps.getY(a) + ps.getY(b) + ps.getY(c)) / 3, z = (ps.getZ(a) + ps.getZ(b) + ps.getZ(c)) / 3;
+      if (!t.kes.some(k => x >= k[0] && x <= k[3] && y >= k[1] && y <= k[4] && z >= k[2] && z <= k[5])) kal.push(a, b, c);
+    }
+    geo.setIndex(kal);
+  }
+  if (t.bic) for (let i = 0; i < ps.count; i++) { v[0] = ps.getX(i); v[1] = ps.getY(i); v[2] = ps.getZ(i); t.bic(v); ps.setXYZ(i, v[0], v[1], v[2]); }
 }
 // kutu yalnız kullanılan köşelerden (yarısı atılmış modelde atılan köşeler sayılmaz)
 function haritaKutu(geo) {
@@ -189,13 +218,18 @@ function haritaParca(im, geo) {
   im.boundingBox = null;
 }
 // im: vegInst'in bir parçası. yeni: tür birkaç modele bölünürse eklenen her yeni parça için çağrılır (uzaklık kırpma listesi)
-export function haritaInst(im, yeni) {
+// gece: Mezarlık (satırın gece çarpanı örnek renklerine işlenir)
+export function haritaInst(im, yeni, gece) {
   if (!meshyOn() || !im) return;
   const eski = im.geometry, key = eski.userData && eski.userData.key, t = key && HARITA.find(h => h.k.test(key));
   if (!t) return;
   const tak = () => {
     const L = t.model.filter(m => harH[m]);
     if (!L.length || im.geometry !== eski || !im.parent) return; // model yok ya da bu arada harita yeniden kuruldu
+    if (gece && t.gece && im.instanceColor) {
+      for (let i = 0; i < im.count; i++) { im.getColorAt(i, hC); im.setColorAt(i, hC.setRGB(hC.r * t.gece[0], hC.g * t.gece[1], hC.b * t.gece[2])); }
+      im.instanceColor.needsUpdate = true;
+    }
     if (L.length == 1) { haritaParca(im, haritaGeo(t, L[0], eski, key)); im.material = harH[L[0]].mat; return; }
     const kume = L.map(() => []);
     for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, hM); kume[haritaSec(hM.elements[12], hM.elements[14], L.length)].push(i); }
@@ -222,17 +256,18 @@ export function haritaInst(im, yeni) {
 }
 
 // tek ağ (kös): model inince geometri ve malzeme yerinde değişir. Ağın kendisi aynı kalır: yeri, gölgesi, vurulunca ölçek oynaması,
-// etkileşimi eski koddan gelir. Yüklenemezse eski ağ kalır.
-export function haritaAg(ag) {
+// etkileşimi eski koddan gelir. Yüklenemezse eski ağ kalır. sonra: model takılınca çağrılır.
+export function haritaAg(ag, sonra) {
   if (!meshyOn() || !ag) return;
   const eski = ag.geometry, key = eski.userData && eski.userData.key, t = key && HARITA.find(h => h.k.test(key));
   if (!t) return;
-  const m = t.model[0], tak = () => { if (harH[m] && ag.geometry === eski) { ag.geometry = haritaGeo(t, m, eski, key); ag.material = harH[m].mat; } };
+  const m = t.model[0], tak = () => { if (harH[m] && ag.geometry === eski) { ag.geometry = haritaGeo(t, m, eski, key); ag.material = harH[m].mat; if (sonra) sonra(); } };
   if (m in harH) return tak();
   haritaYukle(m).then(tak);
 }
 
-// simge yapıların parçaları (world/mapm.js: dikilitaş, dikili taş, yurt, Ulu Kayın, devrik araba, palmiye). Yapının geometrisi tek ağda
+// simge yapıların parçaları (world/mapm.js: dikilitaş, dikili taş, yurt, Ulu Kayın, devrik araba, palmiye, gözcü kulesi, dev kafatası;
+// world/build.js: devrik kütük). Yapının geometrisi tek ağda
 // birleşir; yeni modeli olan parçalar birleşime girmez, ayrı döner (mapm.js yp). Model inmişse parçalar model başına tek örnekli ağla
 // çizilir; inmemişse eski geometrileri ayrı bir ağda çizilir, model inince o ağ kaldırılıp yerine örnekli ağ konur. Dosya yüklenemezse
 // eski ağ kalır (parça hiç boş kalmaz); yüklenemeyeceği belliyse parçalar baştan yapının ağına katılır (simgeVar yanlış döner).
@@ -241,6 +276,12 @@ export function haritaAg(ag) {
 // gen: sayı ise boy yerine yatay genişlik bu kadar birim olur (× boy). don: y dönüşü (modelin önü +z'ye: yapının ortasına bakan yüz, kapı).
 // yer: tabanı kaldır (parça boyunun oranı; eksi: göm). orta: modelin gövdesinin [x,z] yeri (dönüşten sonra; kutusunun ortası değilse).
 // gece: Mezarlık'ta örnek rengi çarpanı (aynı model Koru ya da Bozkır'da da var: orada dokunulmaz; HRENK modelin her yerdeki rengidir).
+// enz: z ölçeğinin katı (verilmezse en). kes, bic, egik: HARITA'daki gibi ham ağa uygulanır.
+// Parçanın kendi uzunluğu varsa (p.w: devrik kütük) model x'te o kadar uzar (× uz), kalınlığı sabit kalır (kalin: [y, z] ölçeği).
+// kule ölçüleri (ham model birimi; tools/simge-parca-cek.mjs dökümüyle doğrulanır): yb döşemenin altı, ya modelin tabanı, k alt bölümün
+// boyuna esneme katı, dar ayakların yerde içe çekilme payı (ayaklar eski engellerin üstüne), oz döşemenin z ortası (merdiven öne taşık)
+const KULE = { yb: -.134, ya: -.952, k: 1.5765, dar: .15, boy: 1.1765, en: .963, enz: 1.1296, oz: -.103, yer: -.0275 },
+  KAFA = { boy: 1, en: .714, enz: .806, yer: -.02 };
 export const SIMGE = {
   // model eski dikilitaştan tıknaz (boy/en 2,3; eskisi 4): boyu eskiye yakın, eni engelin içinde kalsın diye yatayda inceltildi
   h_dikilitas: { boy: .92, en: .65, gece: [.62, .56, .66] },
@@ -249,11 +290,31 @@ export const SIMGE = {
   // gövde engeli 3 birim yarıçap: model geniş gövdeli, yatayda inceltildi. don: köklerin arası sandığın (0, 5.2) önüne gelsin
   h_ulukayin: { boy: 1.05, en: .62, yer: -.02, don: 4, orta: [-.003, -.036] },
   h_araba: { gen: 3.8, boy: 1, don: -.5, yer: -.04 }, // genişlik engelin çapı; gövdesi eski arabanın uzandığı yöne
-  h_palmiye: { boy: 1, yer: -.03 }
+  h_palmiye: { boy: 1, yer: -.03 },
+  // devrik kütük (world/build.js): eski kütük 5-8 birim uzun, .9 kalın; engelleri uçlara varmaz, model biraz kısa tutuldu
+  h_devrikkutuk: { gen: 1, uz: .9, kalin: [4.2, 4.6] },
+  // gözcü kulesi (mapm.js tower): döşemenin üstü eski basamağın üstünde (7,25), döşeme 4,7 birimlik basamağa, ayaklar eski ayak
+  // engellerine denk gelsin diye model üç yönde ayrı ölçeklenir ve ham ağda döşemenin altı (ayaklar, çaprazlar, merdiven) boyuna
+  // esnetilir: modelin ayakları kısa, eski kulenin döşemesi yüksek. Merdivenin ayağı öndeki sıçrama taşına basmasın diye dikleştirilir.
+  // Tepedeki bayrak bezi atılır: dalgalanan bayrak oyunun kendisinden gelir (build.js mkFlag, direğin tepesine)
+  h_kule: {
+    boy: KULE.boy, en: KULE.en, enz: KULE.enz, yer: KULE.yer, orta: [0, KULE.oz],
+    kes: [[.07, .68, -1, 1, 1, 1]],
+    bic: v => {
+      if (v[2] > .3 && Math.abs(v[0] - .04) < .24 && v[1] < 0) v[2] = .3 + (v[2] - .3) * .4;
+      if (v[1] < KULE.yb) {
+        const g = 1 - KULE.dar * (KULE.yb - v[1]) / (KULE.yb - KULE.ya);
+        v[0] *= g; v[2] = KULE.oz + (v[2] - KULE.oz) * g; v[1] = KULE.yb + (v[1] - KULE.yb) * KULE.k;
+      }
+    }
+  },
+  // dev kafatası (mapm.js skeleton): yüzü +x'e (eski kafanın göz çukurları); tepesi engelin tepesinde (7), eni boyu engelin çapında
+  h_kafatasi: { boy: KAFA.boy, en: KAFA.en, enz: KAFA.enz, yer: KAFA.yer, don: Math.PI / 2, gece: [.6, .62, .74] }
 };
 const BIRIM = [[-.5, 0, -.5], [.5, 1, .5]], sP = new T.Vector3(), sQ = new T.Quaternion(), sS = new T.Vector3(), sY = new T.Vector3(0, 1, 0), sM = new T.Matrix4();
 export const simgeVar = m => meshyOn() && !!SIMGE[m] && harH[m] !== null;
-// L: bir yapının parçaları { m: model, g: eski geometri (GEO), x, y, z: tabanının yapı içindeki yeri, ry: y dönüşü };
+// L: bir yapının parçaları { m: model, g: eski geometri (GEO), x, y, z: tabanının yapı içindeki yeri, ry: y dönüşü,
+// h: boyu (verilmezse eski geometrinin tepesinden), w: uzunluğu (yalnız uzunluğu parçadan parçaya değişen tür) };
 // M: yapının dünya matrisi; kok: ağların ekleneceği grup; eskiAg(parçalar): eski geometrileri tek ağ yapıp kok'a ekler, ağı döndürür;
 // gece: Mezarlık (gece rengi çarpanı uygulanır)
 export function simgeKur(L, M, kok, eskiAg, gece) {
@@ -262,13 +323,13 @@ export function simgeKur(L, M, kok, eskiAg, gece) {
   for (const m in tur) {
     const ps = tur[m], t = SIMGE[m];
     // eski parçanın boyu geometrisinden (tabanından en üst köşesine)
-    for (const p of ps) { let u = -1e9; for (let i = 1; i < p.g.p.length; i += 3) u = Math.max(u, p.g.p[i]); p.h = u - p.y; }
+    for (const p of ps) if (p.h == null) { let u = -1e9; for (let i = 1; i < p.g.p.length; i += 3) u = Math.max(u, p.g.p[i]); p.h = u - p.y; }
     const kur = () => {
-      const geo = haritaGeo({ don: t.don, orta: t.orta, gen: t.gen ? 1 : 0, boy: 1, kutu: BIRIM }, m, null, 'simge'),
+      const geo = haritaGeo({ don: t.don, orta: t.orta, gen: t.gen ? 1 : 0, boy: 1, kutu: BIRIM, kes: t.kes, bic: t.bic, egik: t.egik }, m, null, 'simge'),
         im = new T.InstancedMesh(geo, harH[m].mat, ps.length);
       ps.forEach((p, i) => {
-        const sy = (t.gen || p.h) * (t.boy || 1), sx = sy * (t.en || 1);
-        sM.compose(sP.set(p.x, p.y + (t.yer || 0) * p.h, p.z), sQ.setFromAxisAngle(sY, p.ry || 0), sS.set(sx, sy, sx)).premultiply(M);
+        const uz = p.w != null && t.kalin, sy = uz ? t.kalin[0] : (t.gen || p.h) * (t.boy || 1), sx = uz ? p.w * (t.uz || 1) : sy * (t.en || 1), sz = uz ? t.kalin[1] : sy * (t.enz || t.en || 1);
+        sM.compose(sP.set(p.x, p.y + (t.yer || 0) * p.h, p.z), sQ.setFromAxisAngle(sY, p.ry || 0), sS.set(sx, sy, sz)).premultiply(M);
         im.setMatrixAt(i, sM);
         if (gece && t.gece) im.setColorAt(i, hC.setRGB(t.gece[0], t.gece[1], t.gece[2]));
       });
