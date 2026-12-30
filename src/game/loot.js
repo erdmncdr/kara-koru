@@ -1,15 +1,17 @@
 // game/loot.js · Kara Koru
-// Toplanabilirler (kristal, altın, gümüş, can) tek tek mesh yerine türe göre InstancedMesh ile çizilir,
-// parıltıları tek Points nesnesiyle. $G.G içindeki her kayıt hafif bir m nesnesi taşır
+// Toplanabilirler (kristal, altın, gümüş, can, kafes anahtarı) tek tek mesh yerine türe göre InstancedMesh ile çizilir,
+// parıltıları tek Points nesnesiyle. Ağlar: modeller açıksa ve kalite en düşük değilse engine/glbloot.js modelleri, yoksa vfx.js'in elle kurulan ağları. $G.G içindeki her kayıt hafif bir m nesnesi taşır
 // ({ position, rotation, scale }); gSync her kare bunları instance matrislerine yazar.
 
 import { $G } from '../core/store.js';
 import { THREE } from '../engine/three.js';
 import { HALO, sc } from '../engine/renderer.js';
-import { gCoin, gHeart, gXp, mGem, mGold, mHeal, mSilv } from '../engine/vfx.js';
+import { gCoin, gHeart, gXp, mGem, mGold, mHeal, mSilv, matcap } from '../engine/vfx.js';
+import { ganimetModel } from '../engine/glbloot.js';
+import { SET } from '../core/settings.js';
 
 export const G_CAP = 320;
-const TYPES = ['xp', 'au', 'sv', 'hl'];
+const TYPES = ['xp', 'au', 'sv', 'hl', 'ky'];
 // tür → temel ölçek, çizim yüksekliği kayması ve parıltı (renk, boyut, saydamlık).
 // Kristal ve sikke eski boyun %60'ı (xp .75, au 1, sv .85 idi), yere daha yakın (dy) ve parıltısı daha küçük ve soluk:
 // kalabalık dövüşte düşman boyunda görünüp dövüşün önüne duvar çekiyorlardı. Kalp %85. dy yalnız çizimdir; toplama
@@ -18,7 +20,18 @@ const SPEC = {
   xp: { s: .45, dy: -.38, gc: 0x7fe8d6, gs: .7, go: .32 },
   au: { s: .6, dy: -.38, gc: 0xf0b040, gs: .8, go: .3 },
   sv: { s: .51, dy: -.38, gc: 0xdfeaff, gs: .8, go: .28 },
-  hl: { s: .85, dy: -.15, gc: 0xff8a9c, gs: 1.5, go: .45 }
+  hl: { s: .85, dy: -.15, gc: 0xff8a9c, gs: 1.5, go: .45 },
+  // kafes anahtarı: altınla aynı ölçü ve parıltı (modeli yokken altın sikke olarak çizilir; eskiden hep öyleydi)
+  ky: { s: .6, dy: -.38, gc: 0xf0b040, gs: .8, go: .3 }
+};
+// Model malzemesi: doku × yansız matcap. Sahne ışığından bağımsızdır (eski ağlar gibi gece de aynı parlaklıkta okunur),
+// parlama ve kenar ışığı matcap'ten gelir (ortam haritası gerekmez). matcap(gölge, orta, açık, parlama, kenar); renk: doku çarpanı
+const MODEL_MAT = {
+  xp: { mc: [0x6f8f96, 0xd6ecee, 0xffffff, 0xffffff, 0xffffff], renk: [1.5, 1.3, 1.25] },
+  au: { mc: [0x8a6a4a, 0xe6dcc8, 0xffffff, 0xffffff, 0xfff4d8], renk: [1.25, 1.5, 1.3] },
+  sv: { mc: [0x55606e, 0xc4ccd6, 0xffffff, 0xffffff, 0xffffff], renk: [1, 1, 1] },
+  hl: { mc: [0x4a2a30, 0xb89a9e, 0xffffff, 0xffffff, 0xffe6ea], renk: [1.3, 1.6, 1.6] },
+  ky: { mc: [0x6a5a4a, 0xdcd2c4, 0xffffff, 0xffffff, 0xfff0d0], renk: [1.9, 1.7, 1.3] }
 };
 // Yakın düşen aynı türden ganimet tek parçada birleşir: değer toplanır (kazanç aynı), parça biraz büyür.
 // BIRLES_R: birleşme yarıçapı; büyüme objects.js drop() ile aynı eğri (en çok 2,2 kat).
@@ -44,17 +57,38 @@ export function gBirles(ty, x, z, v, kendi) {
   return true;
 }
 let IM = null, GLOW = null;
+// tür → { eski: [geo, mat], yeni: [geo, mat] | null }; MOD: şu an takılı olan (0 eski, 1 model)
+const AG = {};
+let MOD = 0;
+function agTak() {
+  MOD = SET.q > 0 ? 1 : 0; // en düşük kalitede eski, ucuz ağlar
+  for (const t of TYPES) {
+    const a = MOD && AG[t].yeni || AG[t].eski;
+    IM[t].geometry = a[0];
+    IM[t].material = a[1];
+  }
+}
 const dummy = new THREE.Object3D();
 
 export function __init_59b() {
   IM = {};
-  const geo = { xp: gXp, au: gCoin, sv: gCoin, hl: gHeart },
-    mat = { xp: mGem, au: mGold, sv: mSilv, hl: mHeal };
+  const geo = { xp: gXp, au: gCoin, sv: gCoin, hl: gHeart, ky: gCoin },
+    mat = { xp: mGem, au: mGold, sv: mSilv, hl: mHeal, ky: mGold };
   for (const t of TYPES) {
+    AG[t] = { eski: [geo[t], mat[t]], yeni: null };
+    // model: iner inmez takılır; inemezse (ya da ?eski / kk_meshy=0) eski ağ kalır
+    ganimetModel(t, geo[t]).then(h => {
+      if (!h) return;
+      const mm = MODEL_MAT[t], m = new THREE.MeshMatcapMaterial({ matcap: matcap(...mm.mc), map: h.map, flatShading: true });
+      m.color.setRGB(mm.renk[0], mm.renk[1], mm.renk[2]);
+      AG[t].yeni = [h.geo, m];
+      agTak();
+    });
     const m = new THREE.InstancedMesh(geo[t], mat[t], G_CAP);
     m.frustumCulled = false;
     m.castShadow = false;
     m.count = 0;
+    m.name = 'ganimet_' + t;
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     sc.add(m);
     IM[t] = m;
@@ -92,10 +126,11 @@ export function fakeM(x, y, z) {
 
 export function gSync() {
   if (!IM) return;
-  const n = { xp: 0, au: 0, sv: 0, hl: 0 };
+  if (MOD != (SET.q > 0 ? 1 : 0)) agTak(); // kalite ayarı oyun içinde değişti
+  const n = { xp: 0, au: 0, sv: 0, hl: 0, ky: 0 };
   for (const o of $G.G) {
     if (o.c) continue;
-    const t = o.ty == 'ky' ? 'au' : SPEC[o.ty] ? o.ty : 'hl',
+    const t = SPEC[o.ty] ? o.ty : 'hl',
       i = n[t];
     if (i >= G_CAP) continue;
     if (t == 'hl' && !o.air && o.om != null && o.om < 5 && Math.sin(o.om * 14) < -.2) continue; // ömrü bitmek üzere: yanıp söner (update.js YER_SON)
