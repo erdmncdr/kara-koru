@@ -139,6 +139,9 @@ export const HARITA = [
   // mantar: Mezarlık'ta örnek rengi zaten koyu gri (build.js); dokulu model gece ışığında kararıp kayboluyordu, gece çarpanı onu
   // soluk, mavimsi ama seçilir tutar (birden büyük: koyulaştırmaz, açar)
   { k: /^msh0$/, model: ['h_mantar'], boy: 1.7, yer: -.03, kutu: [[-.35, 0, -.35], [.35, .48, .35]], gece: [1.7, 1.6, 2] },
+  // ışıklı mantar (Ulu Kayın'ın çevresi) ve billur kümesi (tapınak, taş çemberi): kendi ışıması var (ISIMA), gece ışığında da parlar
+  { k: /^msh1$/, model: ['h_isikmantar'], boy: 1.5, yer: -.03, kutu: [[-.35, 0, -.35], [.35, .48, .35]] },
+  { k: /^cry$/, model: ['h_billur'], boy: 1, yer: -.02, kutu: [[-.65, 0, -.65], [.65, 1.8, .65]] },
   // kemik: eski iki tür (dağınık dört kemik; boynuzlu kafalı öbek) aynı yığını alır, biri aynalı ve dönük, biraz küçük
   { k: /^bone0$/, model: ['h_kemik'], boy: .8, don: 2.2, ayna: 1, yer: -.03, kutu: [[-.5, 0, -.5], [.5, 1, .5]], gece: [.75, .77, .9] },
   { k: /^bone1$/, model: ['h_kemik'], boy: 1, yer: -.03, kutu: [[-.5, 0, -.5], [.5, 1, .5]], gece: [.75, .77, .9] },
@@ -159,6 +162,8 @@ export const HARITA = [
   // içinden çıksın diye çanağın tabanı 1.12'ye gelir (modelde çanak tabanı y .65, ağzı .95); çanak alevden dar kalmasın diye yatayda genişler
   { k: /^torch$/, model: ['h_mesale'], boy: 1, en: 1.2, tut: { m: [0, .65, 0], e: [0, 1.12 - .8, 0] }, kutu: [[-.1, -.8, -.1], [.1, .8, .1]], gece: [.7, .72, .85] }
 ];
+// kendi dokusuyla ışıyan modeller (ışıma şiddeti)
+const ISIMA = { h_isikmantar: .4, h_billur: .1 };
 const harP = {}, harH = {}, harG = {}, hM = new T.Matrix4(), hC = new T.Color(), hV = new T.Vector3();
 // model dosyası: bir kez iner; ağ dünya matrisine işlenir, malzeme çift yüzlü (düşük çokgenli ağdaki küçük delikler arkayı göstermesin)
 function haritaYukle(m) {
@@ -172,6 +177,7 @@ function haritaYukle(m) {
     mt.roughness = .9;
     mt.side = T.DoubleSide;
     if (HRENK[m]) mt.color.setRGB(HRENK[m][0], HRENK[m][1], HRENK[m][2]);
+    if (ISIMA[m] && mt.map) { mt.emissiveMap = mt.map; mt.emissive.setRGB(1, 1, 1); mt.emissiveIntensity = ISIMA[m]; }
     const geo = ag.geometry.clone().applyMatrix4(ag.matrixWorld);
     for (const a in geo.attributes) if (!/^(position|normal|uv)$/.test(a)) geo.deleteAttribute(a);
     return harH[m] = { geo, mat: ag.material };
